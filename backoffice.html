@@ -470,7 +470,7 @@ function waOpen(text) {
 const CO = () => document.title.includes('GAN') ? 'GAN' : 'SWM';
 function waLot(r) {
   const d = r.dr || {}, pots = potsOf(r);
-  return '*[' + CO() + '] ' + (r.js ? 'Lot ' + (r.lot || '-') + ' SELESAI' : 'Progres ' + stageOf(r)) + ' – ' + r.tungku + '*\n' +
+  return '*[' + CO() + '] ' + (r.js ? 'Lot ' + (r.lot || '-') + ' SELESAI' : 'Progres ' + sLabel(liveStage(r))) + ' – ' + r.tungku + '*\n' +
     'Produk: ' + r.alloy + ' · Lot ' + (r.lot || '-') + '\n' +
     'Tgl: ' + dmy(r.tgl) + ' shift ' + r.shift + ' · mulai ' + r.jm + (r.js ? ' · selesai ' + r.js : '') + (lamaOf(r) ? ' · lama ' + durTxt(lamaOf(r)) : '') + '\n' +
     'Bahan: ' + fmt(inputOf(r)) + ' kg' + (swOf(r) ? ' (+sisa awal ' + fmt(swOf(r)) + ')' : '') + (saOf(r) ? ' (−sisa akhir ' + fmt(saOf(r)) + ')' : '') + '\n' +
@@ -525,60 +525,28 @@ function planPanel() {
       '<p class="mut">Pencapaian = output aktual ÷ output plan. Rec aktual memakai input bersih (input + sisa awal − sisa akhir). Hijau ≥100%, kuning ≥90%, merah &lt;90%.</p></div>';
 }
 
-/* ---------- Tahapan proses (17 tahap check-sheet GAN) ---------- */
-/* 17 tahap sesuai CHECK-SHEET PRODUKSI GAN (GAN-PRD-PR-06a-RC-03).
-   [nama singkat, nama lengkap di form, standar/parameter, batas menit (0 = tidak dibatasi), animasi gambar mesin] */
-const GSTEPS = [
-  ['Preheating','Preheating (Pemanasan Dapur)','Min/Max 2-4 jam, setting panel burner 850°C',240,'MELTING'],
-  ['Loading Material 1','Loading Material 1 (Masuk Bahan Baku I)','25 menit',25,'CHARGING'],
-  ['Melting 1','Melting 1 (Semua Bahan Baku Mencair)','60 menit, setting panel burner 850°C',60,'MELTING'],
-  ['Drossing 1','Drossing 1 (Tarik Pijaran & Press Abu)','20 menit',20,'DROSSING'],
-  ['Tarik Besi','Tarik Besi (Magnetik)','20 menit',20,'DROSSING'],
-  ['Fluxing 1','Fluxing 1 (Inject Flux Pertama)','3-4 bar, Min/Max 25-50 kg = 15 menit',15,'MELTING'],
-  ['Analisa 1','Analisa 1 (Test Sample Dengan Spectro)','Sesuai komposisi produk',0,'TEST SPEC'],
-  ['Bahan Tambahan','Masuk Bahan Tambahan (Silikon, Tembaga, Magnesium)','1x setiap lot',0,'CHARGING'],
-  ['Melting Akhir','Melting Akhir','60 menit, setting panel burner 850°C',60,'MELTING'],
-  ['Fluxing 2','Fluxing 2','3-4 bar, Min/Max 25-50 kg = 15 menit',15,'MELTING'],
-  ['Drossing Akhir','Drossing Akhir','Max 40 menit',40,'DROSSING'],
-  ['Tarik Besi Akhir','Tarik Besi Akhir (Jika Perlu)','Max 20 menit',20,'DROSSING'],
-  ['Analisa 2','Analisa 2 (Test Sample Dengan Spectro)','Sesuai komposisi produk',0,'TEST SPEC'],
-  ['Degassing','Degassing (Inject Gas Nitrogen)','3-4 bar, Max 15 menit',15,'MELTING'],
-  ['Killing Time','Killing Time / Mendiamkan Cairan Aluminium di dalam Furnace','Min/Max 15-20 menit',20,'MELTING'],
-  ['Casting / Tapping','Casting / Tapping','Menyesuaikan',0,'CASTING'],
-  ['Kerok Dapur','Kerok Dapur','Bersih dari kotoran/abu',0,'DROSSING']
-];
-const GIDX = n => GSTEPS.findIndex(g => g[0] === n);
-const CASTING = 'Casting / Tapping';
-const ANIM_COLOR = {CHARGING:'#475569', MELTING:'#2563eb', DROSSING:'#a16207', 'TEST SPEC':'#7c3aed', CASTING:'#0e7490'};
-const stColor = n => ANIM_COLOR[(GSTEPS[GIDX(n)] || [])[4]] || '#475569';
+/* ---------- Tahapan proses ---------- */
 const procLog = r => Array.isArray(r.dr?.process) ? r.dr.process : [];
-const skipOf = r => Array.isArray(r.dr?.skip) ? r.dr.skip : [];
-const runStep = r => procLog(r).find(p => !+p[2]) || null;                       // tahap yang sedang berjalan
-const stepRec = (r, n) => procLog(r).filter(p => p[0] === n).slice(-1)[0] || null;
-/* Tahap berikutnya = tahap belum dicatat SETELAH tahap terakhir yang dimulai; kalau tidak ada, tahap paling awal yang tersisa */
-const nextStep = r => { const p = procLog(r), sk = skipOf(r), left = GSTEPS.map(g => g[0]).filter(n => !p.some(x => x[0] === n) && !sk.includes(n));
-  const last = p.length ? Math.max(...p.map(x => GIDX(x[0]))) : -1; return left.find(n => GIDX(n) > last) || left[0] || null; };
-const doneCount = r => GSTEPS.filter(g => { const q = stepRec(r, g[0]); return (q && +q[2]) || skipOf(r).includes(g[0]); }).length;
-/* Label tahap untuk kotak mesin / WA */
-const stageOfOp = r => { const q = runStep(r); if (q) return q[0]; const n = nextStep(r); return procLog(r).length ? (n ? 'Menunggu ' + n : 'Semua tahap selesai') : 'Belum mulai'; };
-const animOf = r => { const q = runStep(r); return q ? (GSTEPS[GIDX(q[0])] || [])[4] || '' : ''; };
-const otOf = r => (r.dr && r.dr.ot) || '';                                       // INGOT / MOLTEN
+const STAGE_LABEL = {CASTING:'CASTING / TAPPING'};
+const sLabel = s => STAGE_LABEL[s] || s;
+const otOf = r => (r.dr && r.dr.ot) || '';
 const potsOf = r => Array.isArray(r.dr?.pot) ? r.dr.pot : [];
 const outTxt = r => otOf(r) === 'MOLTEN' ? 'MOLTEN ' + fmt(r.out) + ' kg · ' + potsOf(r).length + ' pot' : fmt(r.out) + ' kg · ' + (r.pcs || 0) + ' pcs';
 const lamaOf = r => { const p = procLog(r).filter(x => +x[1] > 0); if (!p.length) return 0; const a = Math.min(...p.map(x => +x[1])), b = Math.max(...p.map(x => +x[2] || Date.now())); return b - a; };
 const durTxt = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' jam ' + (m % 60) + ' menit' : m + ' menit'; };
-const liveStage = r => r.js ? 'SELESAI' : stageOfOp(r);
-const stageBadge = r => { const s = liveStage(r), q = runStep(r); return '<span class="badge" style="background:' + (r.js ? '#15803d' : q ? stColor(q[0]) : '#64748b') + '">' + esc(s) + '</span>'; };
-const stageTimer = r => { const q = !r.js && runStep(r); return q && +q[1] > 0 ? '<span data-since="' + (+q[1]) + '">' + hms(Date.now() - q[1]) + '</span>' : '—'; };
-const activeOn = t => rows.filter(r => isN(r) && !r.js && r.tungku === t).sort((a, b) => b.ts - a.ts)[0];
 const hm = ts => +ts > 0 ? new Date(+ts).toLocaleTimeString('id-ID', {timeZone:'Asia/Jakarta', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).replace(/\./g, ':') : '';
+const liveStage = r => r.js ? 'SELESAI' : (procLog(r).slice(-1)[0]?.[0] || 'CHARGING');
+const STAGE_COLOR = {CHARGING:'#475569', MELTING:'#2563eb', DROSSING:'#a16207', QC:'#7c3aed', CASTING:'#0891b2', SELESAI:'#15803d'};
+const stageBadge = r => { const s = liveStage(r); return '<span class="badge" style="background:' + (STAGE_COLOR[s] || '#475569') + '">' + esc(sLabel(s)) + '</span>'; };
+const stageTimer = r => { const p = procLog(r).slice(-1)[0]; return !r.js && liveStage(r) !== 'CHARGING' && p && +p[1] > 0 ? '<span data-since="' + (+p[1]) + '">' + hms(Date.now() - p[1]) + '</span>' : '—'; };
+const activeOn = t => rows.filter(r => isN(r) && !r.js && r.tungku === t).sort((a, b) => b.ts - a.ts)[0];
 function procTable(r) {
-  const pn = (r.dr && r.dr.pn) || {};
-  if (!procLog(r).length && !skipOf(r).length) return '<p class="mut">Tahapan belum dicatat.</p>';
-  return '<table><thead><tr><th>No</th><th>Proses</th><th>Standar</th><th>Mulai</th><th>Selesai</th><th>Waktu</th><th>Keterangan</th></tr></thead><tbody>' +
-    GSTEPS.map((g, i) => { const q = stepRec(r, g[0]), sk = skipOf(r).includes(g[0]), dur = q && +q[1] ? ((+q[2] || Date.now()) - q[1]) : 0, late = g[3] && dur > g[3] * 60000;
-      return '<tr><td>' + (i + 1) + '</td><td>' + esc(g[1]) + '</td><td class="mut">' + esc(g[2]) + '</td>' + (sk ? '<td colspan="3" class="mut">dilewati</td>' : '<td>' + hm(q && q[1]) + '</td><td>' + (q && !+q[2] ? 'berjalan' : hm(q && q[2])) + '</td><td' + (late ? ' style="color:#dc2626;font-weight:700"' : '') + '>' + (dur ? durTxt(dur) : '') + '</td>') + '<td>' + esc(pn[g[0]] || '') + '</td></tr>'; }).join('') +
-    '</tbody></table><p>Lama proses: <b>' + (lamaOf(r) ? durTxt(lamaOf(r)) : '-') + '</b> · merah = melebihi standar</p>';
+  const p = procLog(r);
+  if (!p.length) return '<p class="mut">Riwayat proses belum tercatat.</p>';
+  const cycle = p.filter(x => x[0] !== 'CHARGING').reduce((s, x) => s + Math.max(0, (x[2] || Date.now()) - x[1]), 0);
+  return '<table><thead><tr><th>Proses</th><th>Mulai WIB</th><th>Selesai WIB</th><th>Durasi</th></tr></thead><tbody>' +
+    p.map(x => '<tr><td>' + esc(sLabel(x[0])) + '</td><td>' + wib(x[1]) + '</td><td>' + wib(x[2]) + '</td><td>' + hms((x[2] || Date.now()) - x[1]) + (x[0] === 'CHARGING' ? ' (di luar cycle)' : '') + '</td></tr>').join('') +
+    '</tbody></table><p>Total cycle: ' + hms(cycle) + '</p>';
 }
 
 /* ---------- Status tungku ---------- */
@@ -590,7 +558,7 @@ const STATE_COLOR = ['#16a34a','#dc2626','#d9a313','#2563eb'];
    MOLTEN      = ladel (bejana cairan) di atas dudukan, mulut tuang di kanan
    CHARGING = bahan masuk · MELTING = api & cairan · DROSSING = alat skim · TEST SPEC = tabung uji · CASTING = dituang ke cetakan */
 function furnaceSvg(t, state, size, stage) {
-  stage = stage || '';
+  stage = stage === 'QC' ? 'TEST SPEC' : (stage || '');
   const type = /^(RGF|REGEN)/i.test(t) ? 'regen' : /^MOLTEN/i.test(t) ? 'molten' : 'tungku';
   const trb = state === 'TROUBLE';
   const hot = ['MELTING','DROSSING','TEST SPEC','CASTING'].includes(stage);
@@ -639,7 +607,12 @@ function furnaceSvg(t, state, size, stage) {
   }
   return '<svg class="fur' + (fire ? ' run' : '') + '" viewBox="0 0 64 48" width="' + size + '" height="' + Math.round(size * .75) + '" aria-hidden="true">' + body + fx + warn + '</svg>';
 }
-function stageDots(r) { return r && r.dr ? ' <span class="mut">' + doneCount(r) + '/' + GSTEPS.length + '</span>' : ''; }
+/* Garis progres 5 tahap untuk kotak mesin */
+function stageDots(stage) {
+  const S = ['CHARGING','MELTING','DROSSING','QC','CASTING'], i = S.indexOf(stage);
+  if (i < 0) return '';
+  return '<span class="sdots" title="' + stage + '">' + S.map((x, j) => '<i class="' + (j < i ? 'sd-d' : j === i ? 'sd-c' : '') + '"></i>').join('') + '</span>';
+}
 function furnaceState(t) {
   const r = events.filter(x => x.tungku === t).sort((a, b) => b.ts - a.ts)[0];
   return r ? {state:r.jenis, reason:r.ket, ts:+r.ts, foto:r.foto || ''} : {state: activeOn(t) ? 'RUNNING' : 'STOP', reason:'Status berdasarkan charging', ts:0};
@@ -698,10 +671,10 @@ function overview() {
       .map(x => '<div><b>' + x[1] + '</b><span>' + x[0] + '</span></div>').join('') + '</div>' +
     '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Status tungku · klik untuk detail / ubah status</h2><button class="s d noprint" data-a="allstop">Set semua STOP</button></div><div class="machines">' + cfg.tungku.map(t => {
       const s = furnaceState(t), r = activeOn(t);
-      return '<button class="machine fs-' + s.state.toLowerCase() + '" data-a="livem" data-v="' + esc(t) + '">' + furnaceSvg(t, s.state, 64, r ? animOf(r) : '') + '<b>' + esc(t) + '</b>' +
+      return '<button class="machine fs-' + s.state.toLowerCase() + '" data-a="livem" data-v="' + esc(t) + '">' + furnaceSvg(t, s.state, 64, r ? liveStage(r) : '') + '<b>' + esc(t) + '</b>' +
         '<small>● ' + esc(s.state) + (s.reason && s.ts ? ' · ' + esc(s.reason) : '') + (s.foto ? ' 📷' : '') + '</small>' +
         (s.ts ? '<small>' + '<span data-since="' + s.ts + '">' + hms(Date.now() - s.ts) + '</span></small>' : '') +
-        '<small>' + (r ? stageBadge(r) + stageDots(r) + ' ' + stageTimer(r) : 'Tidak ada lot aktif') + '</small></button>';
+        '<small>' + (r ? stageBadge(r) + stageDots(liveStage(r)) + ' ' + stageTimer(r) : 'Tidak ada lot aktif') + '</small></button>';
     }).join('') + '</div></div>';
 }
 
@@ -720,8 +693,8 @@ function livePanel() {
       const d = r.dr || {};
       return '<p>' + stageBadge(r) + ' ' + stageTimer(r) + ' · ' + dmy(r.tgl) + ' · Shift ' + esc(r.shift) + ' · ' + esc(r.alloy) + ' · Lot ' + esc(r.lot || '-') + ' · Operator: ' + esc((r.crew || []).join(', ')) + ' · Mulai ' + esc(r.jm || '-') + '</p>' +
         '<div class="sum"><div><b>' + fmt(inputOf(r)) + ' kg</b><span>Total bahan (tanpa flux)</span></div><div><b>' + fmt(wsum(r.mat)) + ' kg</b><span>Material</span></div><div><b>' + fmt(wsum(r.add)) + ' kg</b><span>Tambahan (termasuk flux)</span></div></div>' +
-        '<h3 class="t">Tahapan proses (check-sheet)</h3><div class="tw">' + procTable(r) + '</div>' +
-        '<div class="sum"><div><b>' + (otOf(r) || '-') + '</b><span>Jenis hasil</span></div><div><b>' + (r.js ? fmt(r.out) + ' kg' : '-') + '</b><span>Output' + (otOf(r) === 'MOLTEN' ? ' (' + potsOf(r).length + ' pot)' : r.pcs ? ' (' + r.pcs + ' pcs)' : '') + '</span></div><div><b>' + (gasOf(r) ? fmt(gasOf(r)) : '-') + '</b><span>Gas dapur (' + fmt(r.g0) + ' → ' + fmt(r.g1) + ')</span></div><div><b>' + (+d.gi1 > +d.gi0 ? fmt(d.gi1 - d.gi0) : '-') + '</b><span>Gas induk (' + fmt(d.gi0) + ' → ' + fmt(d.gi1) + ')</span></div><div><b>' + fmt(d.fxb) + ' bh / ' + fmt(d.fxs) + ' sak</b><span>Flux aktual</span></div><div><b>' + (r.sr ? fmt(r.sr) : '-') + ' / ' + (r.sc ? fmt(r.sc) : '-') + '</b><span>Suhu casting furnace / molten</span></div></div>' +
+        '<h3 class="t">Tahapan proses</h3><div class="tw">' + procTable(r) + '</div><p class="mut">Lama proses: <b>' + (lamaOf(r) ? durTxt(lamaOf(r)) : '-') + '</b></p>' +
+        '<div class="sum"><div><b>' + (otOf(r) || '-') + '</b><span>Jenis hasil</span></div><div><b>' + (r.js ? fmt(r.out) + ' kg' : '-') + '</b><span>Output' + (otOf(r) === 'MOLTEN' ? ' (' + potsOf(r).length + ' pot)' : r.pcs ? ' (' + r.pcs + ' pcs)' : '') + '</span></div><div><b>' + (gasOf(r) ? fmt(gasOf(r)) : '-') + '</b><span>Gas dapur (' + fmt(r.g0) + ' → ' + fmt(r.g1) + ')</span></div><div><b>' + (+d.gi1 > +d.gi0 ? fmt(d.gi1 - d.gi0) : '-') + '</b><span>Gas induk (' + fmt(d.gi0) + ' → ' + fmt(d.gi1) + ')</span></div><div><b>' + fmt(wsum((r.add || []).filter(x => /^FLUX/i.test(x[0])))) + ' kg</b><span>Flux (dari bahan)</span></div><div><b>' + (r.sr ? fmt(r.sr) : '-') + ' / ' + (r.sc ? fmt(r.sc) : '-') + '</b><span>Suhu casting furnace / molten</span></div></div>' +
         (potsOf(r).length ? '<h3 class="t">Pot molten</h3><div class="tw">' + tb([['No'], ['No. Pot'], ['Berat (kg)', 1], ['Jam WIB']], potsOf(r).map((p, i) => '<tr><td>' + (i + 1) + '</td><td>POT ' + esc(p[0]) + '</td><td class="n">' + fmt(p[1]) + '</td><td>' + hm(p[2]) + '</td></tr>').join('') + '<tr><td colspan="2"><b>Total</b></td><td class="n"><b>' + fmt(wsum(potsOf(r))) + '</b></td><td></td></tr>') + '</div>' : '') +
         '<h3 class="t">Material masuk</h3><div class="tw">' + detail(r.mat) + '</div>' +
         '<h3 class="t">Tambahan</h3><div class="tw">' + detail(r.add) + '</div>' +
@@ -963,7 +936,7 @@ function editLot(id) {
       '<div><label>Jenis hasil</label><select id="e-ot" style="width:100%">' + opts(['INGOT','MOLTEN'], otOf(r)) + '</select></div>' +
       num('e-sw', 'Sisa awal (kg)', swOf(r) || '') + num('e-sa', 'Sisa akhir (kg)', saOf(r) || '') + num('e-out', 'Output ingot (kg) · molten = total pot', r.js ? r.out : '') + num('e-pcs', 'Ingot (PCS)', r.pcs, 1) +
       num('e-gi0', 'Gas induk awal', d.gi0) + num('e-gi1', 'Gas induk akhir', d.gi1) + num('e-g0', 'Gas dapur awal', r.g0) + num('e-g1', 'Gas dapur akhir', r.g1) +
-      num('e-fxb', 'Flux (bh)', d.fxb) + num('e-fxs', 'Flux (sak)', d.fxs) + num('e-sr', 'Suhu casting furnace', r.sr) + num('e-sc', 'Suhu casting molten', r.sc) +
+      num('e-sr', 'Suhu casting furnace', r.sr) + num('e-sc', 'Suhu casting molten', r.sc) +
     '</div><h3 class="t" style="margin-top:14px">Pot molten</h3><div class="elist" id="e-pot">' + potsOf(r).map(p => potLine(p)).join('') + '</div><button class="s" type="button" data-er="add" data-k="pot">+ Pot</button><div class="eg">' +
     '</div><h3 class="t" style="margin-top:14px">Dross / abu (kg)</h3><div class="eg">' +
       num('e-dross', 'Dross', d.dross) + num('e-lel', 'Lelehan (MRM)', d.lel) + num('e-slud', 'Sludge / Lagger', d.slud) + num('e-rem', 'Remelan', d.rem) + num('e-abu', 'Abu', d.abu) + num('e-fe', 'Besi (Fe)', d.fe) +
@@ -989,14 +962,14 @@ function editLot(id) {
       const ot = v('e-ot');
       if (r.js) { nw.js = v('e-js') || r.js; nw.out = ot === 'MOLTEN' ? wsum(pots) : n('e-out'); nw.pcs = ot === 'MOLTEN' ? 0 : n('e-pcs'); }
       if (nw.g1 && nw.g1 <= nw.g0) return alert('Gas akhir harus lebih besar dari gas awal (atau kosongkan gas akhir).');
-      const drn = {...d, ot, pot: ot === 'MOLTEN' ? pots : []}; [['gi0','e-gi0'],['gi1','e-gi1'],['fxb','e-fxb'],['fxs','e-fxs']].forEach(([k2, id2]) => { drn[k2] = n(id2); });
+      const drn = {...d, ot, pot: ot === 'MOLTEN' ? pots : []}; [['gi0','e-gi0'],['gi1','e-gi1']].forEach(([k2, id2]) => { drn[k2] = n(id2); });
       if (drn.gi1 && drn.gi1 <= drn.gi0) return alert('Gas induk akhir harus lebih besar dari gas induk awal.'); if (v('e-sw') !== '' || d.sw !== undefined) drn.sw = n('e-sw'); if (v('e-sa') !== '' || d.sa !== undefined) drn.sa = n('e-sa'); [['dross','e-dross'],['lel','e-lel'],['slud','e-slud'],['rem','e-rem'],['abu','e-abu'],['fe','e-fe']].forEach(([k2, id2]) => { if (v(id2) !== '' || d[k2] !== undefined) drn[k2] = n(id2); });
       // daftar perubahan
       const L = [['tgl','Tanggal',dmy],['shift','Shift'],['tungku','Tungku'],['alloy','Produk'],['lot','No Lot'],['ket','Ket'],['jm','Jam mulai'],['js','Jam selesai'],['out','Output',fmt],['pcs','PCS',fmt],['g0','Gas dapur awal',fmt],['g1','Gas dapur akhir',fmt],['sr','Suhu furnace',fmt],['sc','Suhu molten',fmt]];
       const ch = L.filter(([k2]) => String(r[k2] ?? '') !== String(nw[k2] ?? '') && !(!r[k2] && !nw[k2])).map(([k2, lb, f]) => lb + ' ' + (f ? f(r[k2]) : (r[k2] || '-')) + ' → ' + (f ? f(nw[k2]) : (nw[k2] || '-')));
       if (matTxt(r.mat) !== matTxt(nw.mat)) ch.push('Material [' + (matTxt(r.mat) || '-') + '] → [' + (matTxt(nw.mat) || '-') + ']');
       if (matTxt(r.add) !== matTxt(nw.add)) ch.push('Tambahan [' + (matTxt(r.add) || '-') + '] → [' + (matTxt(nw.add) || '-') + ']');
-      [['sw','Sisa awal'],['sa','Sisa akhir'],['dross','Dross'],['lel','Lelehan'],['slud','Sludge'],['rem','Remelan'],['abu','Abu'],['fe','Besi'],['gi0','Gas induk awal'],['gi1','Gas induk akhir'],['fxb','Flux bh'],['fxs','Flux sak']].forEach(([k2, lb]) => { if ((+d[k2] || 0) !== (+drn[k2] || 0)) ch.push(lb + ' ' + fmt(d[k2]) + ' → ' + fmt(drn[k2])); });
+      [['sw','Sisa awal'],['sa','Sisa akhir'],['dross','Dross'],['lel','Lelehan'],['slud','Sludge'],['rem','Remelan'],['abu','Abu'],['fe','Besi'],['gi0','Gas induk awal'],['gi1','Gas induk akhir']].forEach(([k2, lb]) => { if ((+d[k2] || 0) !== (+drn[k2] || 0)) ch.push(lb + ' ' + fmt(d[k2]) + ' → ' + fmt(drn[k2])); });
       if ((d.ot || '') !== ot) ch.push('Jenis hasil ' + (d.ot || '-') + ' → ' + ot);
       if (JSON.stringify(potsOf(r).map(p => [+p[0], +p[1]])) !== JSON.stringify(pots.map(p => [p[0], p[1]]))) ch.push('Pot [' + (potsOf(r).map(p => p[0] + ':' + fmt(p[1])).join(', ') || '-') + '] → [' + (pots.map(p => p[0] + ':' + fmt(p[1])).join(', ') || '-') + ']');
       if (!ch.length) return alert('Tidak ada perubahan.');
@@ -1430,8 +1403,8 @@ async function act(a, v, k) {
     case 'savewa': { cfg = {...cfg, waNumber:$('wa-num').value.trim()}; return saveCfg('Nomor WhatsApp tersimpan.'); }
     case 'histcsv': return downloadCsv('riwayat-transaksi-' + H.f1 + '_' + H.f2 + '.csv', [['Waktu WIB','Tanggal shift','Shift','Tungku','Lot','Produk','Aksi','Detail','Oleh','Perangkat'], ...histFiltered().map(x => [wib(x.ts), x.tgl || '', x.shift || '', x.t || '', x.lot || '', x.alloy || '', x.act, x.det, x.by, x.dev])]);
     case 'csv': {
-      const head = ['Tanggal','Shift','Tungku','No Lot','Alloy','Operator','Material','Tambahan','Input Kg','Output Kg','Jenis Hasil','PCS','Jumlah Pot','Rincian Pot','Recovery %','Jam Mulai','Jam Selesai','Gas Dapur Awal','Gas Dapur Akhir','Gas m3','m3/ton','Suhu Furnace','Suhu Molten','Gas Induk Awal','Gas Induk Akhir','Flux bh','Flux sak','Lama Proses (menit)','Dross','Lelehan (MRM)','Sludge','Remelan','Abu','Besi (Fe)','Rec Dross %','Rec Total %','Sisa Awal','Sisa Akhir','QC','QC Oleh','Komposisi QC','Keterangan'];
-      return downloadCsv('charging-' + tday() + '.csv', [head, ...filt().reverse().map(r => { const d = r.dr || {}; return [r.tgl, r.shift, r.tungku, r.lot, r.alloy, (r.crew || []).join(', '), matTxt(r.mat), matTxt(r.add), inputOf(r), r.out, otOf(r), r.pcs, potsOf(r).length || '', potsOf(r).map(p => p[0] + ':' + p[1]).join('; '), r.js ? (recOf(r) * 100).toFixed(1) : '', r.jm, r.js, r.g0, r.g1, gasOf(r) || '', gtOf(r) ? gtOf(r).toFixed(1) : '', r.sr, r.sc, d.gi0 || '', d.gi1 || '', d.fxb || '', d.fxs || '', lamaOf(r) ? Math.round(lamaOf(r) / 60000) : '', d.dross, d.lel, d.slud, d.rem, d.abu, d.fe, drOf(r) ? (recDrOf(r) * 100).toFixed(1) : '', r.js ? (recTotOf(r) * 100).toFixed(1) : '', swOf(r), saOf(r), (r.dr && r.dr.qc) ? 'OK' : (qcHistOf(r).length ? 'NG' : ''), (r.dr && r.dr.qc && r.dr.qc.by) || '', qcTxt(r.dr && r.dr.qc), r.ket]; })]);
+      const head = ['Tanggal','Shift','Tungku','No Lot','Alloy','Operator','Material','Tambahan','Input Kg','Output Kg','Jenis Hasil','PCS','Jumlah Pot','Rincian Pot','Recovery %','Jam Mulai','Jam Selesai','Gas Dapur Awal','Gas Dapur Akhir','Gas m3','m3/ton','Suhu Furnace','Suhu Molten','Gas Induk Awal','Gas Induk Akhir','Flux kg','Lama Proses (menit)','Dross','Lelehan (MRM)','Sludge','Remelan','Abu','Besi (Fe)','Rec Dross %','Rec Total %','Sisa Awal','Sisa Akhir','QC','QC Oleh','Komposisi QC','Keterangan'];
+      return downloadCsv('charging-' + tday() + '.csv', [head, ...filt().reverse().map(r => { const d = r.dr || {}; return [r.tgl, r.shift, r.tungku, r.lot, r.alloy, (r.crew || []).join(', '), matTxt(r.mat), matTxt(r.add), inputOf(r), r.out, otOf(r), r.pcs, potsOf(r).length || '', potsOf(r).map(p => p[0] + ':' + p[1]).join('; '), r.js ? (recOf(r) * 100).toFixed(1) : '', r.jm, r.js, r.g0, r.g1, gasOf(r) || '', gtOf(r) ? gtOf(r).toFixed(1) : '', r.sr, r.sc, d.gi0 || '', d.gi1 || '', wsum((r.add || []).filter(x => /^FLUX/i.test(x[0]))) || '', lamaOf(r) ? Math.round(lamaOf(r) / 60000) : '', d.dross, d.lel, d.slud, d.rem, d.abu, d.fe, drOf(r) ? (recDrOf(r) * 100).toFixed(1) : '', r.js ? (recTotOf(r) * 100).toFixed(1) : '', swOf(r), saOf(r), (r.dr && r.dr.qc) ? 'OK' : (qcHistOf(r).length ? 'NG' : ''), (r.dr && r.dr.qc && r.dr.qc.by) || '', qcTxt(r.dr && r.dr.qc), r.ket]; })]);
     }
     case 'del': {
       if (B.sure !== v) { B.sure = v; return say('Klik "Yakin hapus?" sekali lagi untuk menghapus.', 'er'); }
@@ -1503,20 +1476,24 @@ function printLots(list) {
   const sheet = r => {
     const d = r.dr || {}, pn = d.pn || {}, pots = potsOf(r), ot = otOf(r);
     const gasD = +r.g1 > +r.g0 ? r.g1 - r.g0 : 0, gasI = +d.gi1 > +d.gi0 ? d.gi1 - d.gi0 : 0;
-    const steps = GSTEPS.map((g, i) => {
-      const q = stepRec(r, g[0]), sk = skipOf(r).includes(g[0]), dur = q && +q[1] && +q[2] ? q[2] - q[1] : 0, late = g[3] && dur > g[3] * 60000;
-      let note = pn[g[0]] || '';
-      if (g[0] === CASTING && r.js) note = (note ? note + ' · ' : '') + (ot === 'MOLTEN' ? pots.length + ' Pot' : (r.pcs ? r.pcs + ' pcs' : ''));
-      return '<tr><td class="c">' + (i + 1) + '.</td><td>' + e(g[1]) + '</td><td class="c sm">' + e(g[2]) + '</td>' +
-        (sk ? '<td class="c" colspan="3">— dilewati —</td>' : '<td class="c">' + hm(q && q[1]) + '</td><td class="c">' + hm(q && q[2]) + '</td><td class="c"' + (late ? ' style="font-weight:700;text-decoration:underline"' : '') + '>' + (dur ? durTxt(dur) : '') + '</td>') + '<td>' + e(note) + '</td></tr>';
-    }).join('');
+    const P = procLog(r), ncast = P.filter(x => x[0] === 'CASTING').length;
+    let nC = 0, nM = 0;
+    const steps = P.map((x, i) => {
+      const lb = x[0] === 'CHARGING' ? 'Charging ' + (++nC) : x[0] === 'MELTING' ? 'Melting ' + (++nM) : x[0] === 'QC' ? 'QC (Test Sample Spectro)' : sLabel(x[0]).replace(/^./, c => c) ;
+      const dur = +x[1] && +x[2] ? x[2] - x[1] : 0;
+      let note = '';
+      if (x[0] === 'CASTING' && r.js) note = ot === 'MOLTEN' ? pots.length + ' Pot' : (r.pcs ? r.pcs + ' pcs' : '');
+      if (x[0] === 'DROSSING' && i === P.map(q => q[0]).lastIndexOf('DROSSING') && (+d.dross || +d.fe || +d.lel)) note = [+d.dross ? 'Dross ' + fmt(d.dross) : '', +d.fe ? 'Fe ' + fmt(d.fe) : '', +d.lel ? 'MRM ' + fmt(d.lel) : ''].filter(Boolean).join(' · ');
+      if (x[0] === 'CHARGING') { const kg = [...(r.mat || []), ...(r.add || [])].filter(m => +m[2] >= +x[1] && (!+x[2] || +m[2] <= +x[2])).reduce((a2, m) => a2 + (/^FLUX/i.test(m[0]) ? 0 : +m[1] || 0), 0); if (kg) note = 'Bahan masuk ' + fmt(kg) + ' kg'; }
+      return '<tr><td class="c">' + (i + 1) + '.</td><td>' + e(lb.toUpperCase()) + '</td><td class="c">' + hm(x[1]) + '</td><td class="c">' + hm(x[2]) + '</td><td class="c">' + (dur ? durTxt(dur) : '') + '</td><td>' + e(note) + '</td></tr>';
+    }).join('') + Array.from({length:Math.max(0, 8 - P.length)}, () => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
     const potTbl = pots.length ? '<table class="pt"><tr><th>No</th><th>No. Pot</th><th>Berat (kg)</th><th>Jam</th></tr>' + pots.map((p, i) => '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + e(p[0]) + '</td><td class="n">' + fmt(p[1]) + '</td><td class="c">' + hm(p[2]) + '</td></tr>').join('') + '<tr><td colspan="2" class="c"><b>Total</b></td><td class="n"><b>' + fmt(wsum(pots)) + '</b></td><td></td></tr></table>' : '';
     return '<div class="pg">' + head('CHECK-SHEET PRODUKSI ' + e(r.tungku), r.ket ? '(' + e(String(r.ket).toUpperCase()) + ')' : '', FORM_CS) +
       '<table class="two"><tr><td style="width:52%"><table class="kv">' + kv('HARI / TANGGAL', e(hari(r.tgl))) + kv('DAPUR', e(r.tungku) + ' &nbsp; JAM MULAI : ' + e(r.jm || '')) + kv('JENIS PRODUKSI', e(r.alloy)) + kv('NO. LOT', e(r.lot || '')) + kv('SHIFT', e(r.shift)) + kv('OPERATOR', e((r.crew || []).join(', '))) + '</table></td>' +
-      '<td><table class="kv">' + kv('ACTUAL PEMAKAIAN FLUX', (+d.fxb || +d.fxs) ? f(d.fxb) + ' bh / ' + f(d.fxs) + ' sak' : '') + '</table>' +
+      '<td><table class="kv">' + kv('ACTUAL PEMAKAIAN FLUX', (fx => fx ? fmt(fx) + ' kg' : '')(wsum((r.add || []).filter(x => /^FLUX/i.test(x[0]))))) + '</table>' +
         '<table class="g"><tr><th></th><th>INDUK</th><th>DAPUR</th></tr><tr><td>Pemakaian bahan bakar awal</td><td class="n">' + f(d.gi0) + '</td><td class="n">' + f(r.g0) + '</td></tr><tr><td>Pemakaian bahan bakar akhir</td><td class="n">' + f(d.gi1) + '</td><td class="n">' + f(r.g1) + '</td></tr><tr><td>Total pemakaian gas</td><td class="n">' + f(gasI) + '</td><td class="n"><b>' + f(gasD) + '</b></td></tr></table>' +
         '<table class="kv">' + kv('LAMA WAKTU PROSES', lamaOf(r) ? durTxt(lamaOf(r)) : '') + '</table></td></tr></table>' +
-      '<table class="st"><thead><tr><th rowspan="2" style="width:26px">NO.</th><th rowspan="2">PROSES</th><th rowspan="2">STANDAR / PARAMETER</th><th>JAM</th><th>JAM</th><th rowspan="2">TOTAL WAKTU ACTUAL</th><th rowspan="2" style="width:26%">KETERANGAN</th></tr><tr><th>MULAI</th><th>SELESAI</th></tr></thead><tbody>' + steps + '</tbody></table>' +
+      '<table class="st"><thead><tr><th rowspan="2" style="width:26px">NO.</th><th rowspan="2">PROSES</th><th>JAM</th><th>JAM</th><th rowspan="2">TOTAL WAKTU ACTUAL</th><th rowspan="2" style="width:34%">KETERANGAN</th></tr><tr><th>MULAI</th><th>SELESAI</th></tr></thead><tbody>' + steps + '</tbody></table>' +
       '<table class="bt"><tr><td><b>HASIL</b><br>' + (ot ? ot + ': ' : '') + (r.js ? fmt(r.out) + ' kg' + (ot === 'MOLTEN' ? ' (' + pots.length + ' pot)' : r.pcs ? ' · ' + r.pcs + ' pcs' : '') : '') + '<br>Bahan: ' + fmt(inputOf(r)) + ' kg' + (r.js ? '<br>Recovery: <b>' + pct(recOf(r)) + '</b>' : '') + '</td>' +
         '<td><b>SUHU CASTING</b><table class="kv">' + kv('Furnace', f(r.sr)) + kv('Molten', f(r.sc)) + '</table></td>' +
         '<td><table class="kv">' + kv('Remelan', f(d.rem)) + kv('Sludge/Lagger', f(d.slud)) + kv('Besi', f(d.fe)) + '</table></td>' +
