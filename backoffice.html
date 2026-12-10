@@ -1071,16 +1071,17 @@ function listEd(k, title) {
     '</div><div class="row"><input id="in-' + k + '" placeholder="Tambah…"><button class="s" data-a="al" data-k="' + k + '">Tambah</button></div></div>';
 }
 function masterPanel() {
+  const fresh = cfgFresh ? '<div class="card" style="border-left:4px solid var(--pri)"><h2>Database baru</h2><p>Data Master di Google Sheet masih kosong. Daftar di bawah adalah daftar bawaan dan <b>belum tersimpan</b>. Periksa / ubah dulu, lalu klik tombol ini (atau simpan perubahan apa saja).</p><button class="p" data-a="initcfg" style="max-width:320px">Simpan Data Master ke server</button></div>' : '';
   if (!cfgLoaded) return '<div class="msg er">Memuat Data Master dari server… Data Master baru bisa diubah setelah termuat (supaya data lama tidak tertimpa). Kalau lama, muat ulang halaman.</div>';
   const tk = (on, a, v, k) => '<button class="c' + (on ? ' on' : '') + '" data-a="' + a + '" data-v="' + esc(v) + '"' + (k !== undefined ? ' data-k="' + esc(k) + '"' : '') + '>' + esc(k ?? v) + '</button>';
-  return '<div class="card"><h2>Karyawan & tungku (klik tungku untuk atur)</h2>' +
+  return fresh + ('<div class="card"><h2>Karyawan & tungku (klik tungku untuk atur)</h2>' +
     (cfg.karyawan.map((k, i) => '<div class="card" style="padding:12px"><div class="row" style="justify-content:space-between;margin:0 0 8px"><b>' + esc(k.nama) + '</b><button class="s d" data-a="dk" data-v="' + i + '">Hapus</button></div><div class="chips">' +
       cfg.tungku.map(t => tk((k.tungku || []).includes(t), 'tk', i, t)).join('') + '</div></div>').join('') || '<p class="mut">Belum ada karyawan.</p>') +
     '<div class="card" style="padding:12px"><label>Karyawan baru</label><input id="nk" placeholder="Nama"><div class="chips" style="margin:8px 0">' + cfg.tungku.map(t => tk(B.nt.includes(t), 'nt', t)).join('') + '</div><button class="s" data-a="ak">Tambah karyawan</button></div></div>' +
     listEd('material', 'Jenis material') + listEd('tambah', 'Tambahan (silikon, flux, dll)') + listEd('alloy', 'Alloy / nama produk') + listEd('ket', 'Keterangan') + listEd('tungku', 'Daftar tungku') +
     '<div class="card"><h2>Form hasil QC di tablet</h2><p class="mut" style="margin-top:0">' + (cfg.qcForm ? '<b style="color:var(--pri)">AKTIF</b> — saat SPEC OK/NG operator mengisi nama QC & komposisi.' : '<b>NONAKTIF</b> — SPEC OK langsung isi No Lot (tanpa form QC).') + '</p><button class="s" data-a="qctoggle">' + (cfg.qcForm ? 'Nonaktifkan form QC' : 'Aktifkan form QC') + '</button></div>' +
     (cfg.qcForm ? listEd('qcEl', 'Elemen uji QC (komposisi %)') : '') +
-    '<div class="card"><h2>WhatsApp</h2><p class="mut" style="margin-top:0">Kosongkan supaya setiap kirim bisa pilih grup/kontak sendiri. Isi nomor (mis. 0812…) kalau selalu ke nomor yang sama.</p><div class="row"><input id="wa-num" value="' + esc(cfg.waNumber || '') + '" placeholder="Nomor WA tujuan (opsional)"><button class="s" data-a="savewa">Simpan</button></div></div>';
+    '<div class="card"><h2>WhatsApp</h2><p class="mut" style="margin-top:0">Kosongkan supaya setiap kirim bisa pilih grup/kontak sendiri. Isi nomor (mis. 0812…) kalau selalu ke nomor yang sama.</p><div class="row"><input id="wa-num" value="' + esc(cfg.waNumber || '') + '" placeholder="Nomor WA tujuan (opsional)"><button class="s" data-a="savewa">Simpan</button></div></div>');
 }
 const shiftPanel = () => '<div class="card" style="max-width:420px"><h2>Jam shift (WIB)</h2><label>Mulai Shift 1</label><input id="sh1" type="time" value="' + esc(shiftHours()[0]) + '"><div style="height:8px"></div>' +
   '<label>Mulai Shift 2</label><input id="sh2" type="time" value="' + esc(shiftHours()[1]) + '"><div style="height:12px"></div><button class="p" data-a="saveshift">Simpan</button>' +
@@ -1275,7 +1276,7 @@ const LIST_KEYS = ['karyawan','material','tambah','alloy','ket','tungku','qcEl']
 const jc = v => JSON.stringify(v === undefined ? null : v);
 const clone = v => JSON.parse(JSON.stringify(v));
 const iKey = x => (x && typeof x === 'object' ? String(x.nama || '') : String(x)).trim().toUpperCase();
-let cfgBase = null;       // Data Master terakhir dari server (pembanding: bagian mana yang diubah)
+let cfgBase = null, cfgFresh = false;   // cfgFresh: database baru, Data Master di server masih kosong       // Data Master terakhir dari server (pembanding: bagian mana yang diubah)
 let cfgPending = null;    // {chg, val, base, until}
 /* Apakah perubahan yang dikirim sudah terlihat di data server? (daftar: yang ditambah ada, yang dihapus hilang) */
 function cfgApplied(next, p) {
@@ -1319,7 +1320,7 @@ async function saveCfg(okMsg) {
 
 async function act(a, v, k) {
   if (a !== 'del' && a !== 'delbad') B.sure = null;
-  const need = {plansave:'plan', stokin:'stok', stokopn:'stok', stokdel:'del', savewa:'master', qctoggle:'master', edit:'edit', del:'del', delbad:'del', setstatus:'status', allstop:'status', saveshift:'settings', cpin:'pin', nt:'master', ak:'master', dk:'master', tk:'master', al:'master', dl:'master'}[a]
+  const need = {initcfg:'master', plansave:'plan', stokin:'stok', stokopn:'stok', stokdel:'del', savewa:'master', qctoggle:'master', edit:'edit', del:'del', delbad:'del', setstatus:'status', allstop:'status', saveshift:'settings', cpin:'pin', nt:'master', ak:'master', dk:'master', tk:'master', al:'master', dl:'master'}[a]
             || (a === 'tab' ? {mst:'master', settings:'settings', pin:'pin'}[v] : null);
   if (need && !can(need)) return say('Akses ' + roleName(role) + ' tidak mencukupi untuk menu/aksi ini.', 'er');
   switch (a) {
@@ -1424,6 +1425,7 @@ async function act(a, v, k) {
       ev.sort((a, b) => a[0] - b[0]); let bal = 0;
       return downloadCsv('kartu-stok-' + v.replace(/[^A-Za-z0-9]+/g, '-') + '.csv', [['Waktu WIB','Tanggal','Jenis','Keterangan','Kg','Saldo'], ...ev.map(e => { bal = e[2] === 'OPNAME' ? +e[5] : bal + +e[4]; return [wib(e[0]), e[1], e[2], e[3], e[4], bal]; })]);
     }
+    case 'initcfg': return saveCfg('Data Master tersimpan ke server.');
     case 'qctoggle': { cfg = {...cfg, qcForm:!cfg.qcForm}; return saveCfg('Form QC ' + (cfg.qcForm ? 'diaktifkan.' : 'dinonaktifkan.')); }
     case 'savewa': { cfg = {...cfg, waNumber:$('wa-num').value.trim()}; return saveCfg('Nomor WhatsApp tersimpan.'); }
     case 'histcsv': return downloadCsv('riwayat-transaksi-' + H.f1 + '_' + H.f2 + '.csv', [['Waktu WIB','Tanggal shift','Shift','Tungku','Lot','Produk','Aksi','Detail','Oleh','Perangkat'], ...histFiltered().map(x => [wib(x.ts), x.tgl || '', x.shift || '', x.t || '', x.lot || '', x.alloy || '', x.act, x.det, x.by, x.dev])]);
@@ -1587,10 +1589,15 @@ render();
       col = db.collection('charging'); cfgDoc = db.doc('master/config');
       let cfgSig = '', dataSig = '';
       cfgDoc.onSnapshot(s => {
-        const d = s.data() || {}, sig = JSON.stringify(d); if (sig === cfgSig) return; cfgSig = sig;
+        const d = s.data() || {}, sig = JSON.stringify(d) + (s.loaded ? '·1' : ''); if (sig === cfgSig) return; cfgSig = sig;
         if (d._error) { note = ['Data Master di server rusak: ' + d._error, 'er']; return render(); }
         // Data kosong = belum termuat / gagal baca. JANGAN dipakai & jangan pernah disimpan balik ke server.
-        if (!['tungku','karyawan','material','alloy'].some(k => Array.isArray(d[k]) && d[k].length)) { if (!cfgLoaded) render(); return; }
+        if (!['tungku','karyawan','material','alloy'].some(k => Array.isArray(d[k]) && d[k].length)) {
+          // Server SUDAH menjawab dan Data Master memang kosong = database baru: pakai daftar bawaan, simpan semua saat pertama disimpan
+          if (s.loaded && !cfgLoaded && dbOk !== false) { cfg = {...DEF}; cfgBase = {}; cfgFresh = true; cfgLoaded = true; }
+          render(); return;
+        }
+        cfgFresh = false;
         const next = {...DEF, ...d};
         if (cfgPending) {
           if (cfgApplied(next, cfgPending)) cfgPending = null;                       // server sudah berisi perubahan → tersimpan
