@@ -4,11 +4,11 @@
   const ADMIN_PAGE = window.IS_ADMIN_PAGE === true;
   // Tablet operator (window.OP_DAYS = 31) hanya mengambil data N hari terakhir supaya tetap ringan. Backoffice mengambil semua.
   const GET_URL = API + (window.OP_DAYS ? (API.includes('?') ? '&' : '?') + 'days=' + window.OP_DAYS : '');
-  let rows = [], cfg, cs = [], ds = [], started = false, pin = '';
+  let rows = [], cfg, cs = [], ds = [], started = false, pin = '', loaded = false; // loaded = sudah pernah berhasil ambil data dari server
   try { pin = localStorage.getItem('pin') || ''; } catch (e) {}
   const post = b => fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) }).then(r => r.json());
   const snap = () => ({ docs: rows.map(d => ({ id: d.id, data: () => { const { id, ...x } = d; return x; } })) });
-  const cfgSnap = () => ({ data: () => cfg });
+  const cfgSnap = () => ({ data: () => cfg, loaded });
   const fire = () => { cs.forEach(f => f(snap())); ds.forEach(f => f(cfgSnap())); };
   let pending = 0, wseq = 0, last = ''; // penyimpanan yang sedang berjalan & penanda urutan
   async function pull() {
@@ -17,6 +17,7 @@
     try {
       const r = await fetch(GET_URL).then(r => r.json());
       if (pending > 0 || my !== wseq) return; // hasil ini basi: ada perubahan sejak diminta
+      if (!loaded) { loaded = true; last = ''; }
       const sig = JSON.stringify([r.rows, r.config]);
       if (sig === last) return;
       last = sig;
