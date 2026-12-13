@@ -1,7 +1,7 @@
-/* Service worker SWM Production — NETWORK FIRST
+/* Service worker GAN Production — NETWORK FIRST
    Selalu ambil versi terbaru dari server; salinan cache hanya dipakai kalau sedang offline.
    Versi ini juga menghapus cache lama yang membuat halaman "nyangkut" di versi lama. */
-const CACHE = 'gan-v1';
+const CACHE = 'gan-v2';
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 

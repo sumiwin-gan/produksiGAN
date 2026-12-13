@@ -5,6 +5,7 @@
   // Tablet operator (window.OP_DAYS = 31) hanya mengambil data N hari terakhir supaya tetap ringan. Backoffice mengambil semua.
   const GET_URL = API + (window.OP_DAYS ? (API.includes('?') ? '&' : '?') + 'days=' + window.OP_DAYS : '');
   let rows = [], cfg, cs = [], ds = [], started = false, pin = '', loaded = false; // loaded = sudah pernah berhasil ambil data dari server
+  let lastT = 0, ep = '';   // sinkron ringan: setelah ambil semua sekali, berikutnya hanya ambil yang berubah sejak lastT
   try { pin = localStorage.getItem('pin') || ''; } catch (e) {}
   const post = b => fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) }).then(r => r.json());
   const snap = () => ({ docs: rows.map(d => ({ id: d.id, data: () => { const { id, ...x } = d; return x; } })) });
@@ -15,9 +16,25 @@
     if (pending > 0) return; // jangan ambil data saat ada simpan berjalan (cegah data lama menimpa)
     const my = wseq;
     try {
-      const r = await fetch(GET_URL).then(r => r.json());
+      const url = lastT && ep ? GET_URL + (GET_URL.includes('?') ? '&' : '?') + 'since=' + lastT + '&ep=' + encodeURIComponent(ep) : GET_URL;
+      const r = await fetch(url).then(r => r.json());
       if (pending > 0 || my !== wseq) return; // hasil ini basi: ada perubahan sejak diminta
+      if (r && r.ok === false) return;
+      if ('arsipCut' in r) window.__arsipCut = r.arsipCut || '';
+      if (r.inc) {                              // hanya perubahan: gabungkan
+        lastT = r.t || lastT;
+        const ch = r.rows || [], del = r.del || [], cfgCh = r.config !== undefined;
+        if (!ch.length && !del.length && !cfgCh) return;
+        const m = new Map(rows.map(x => [x.id, x]));
+        ch.forEach(x => m.set(x.id, x)); del.forEach(id => m.delete(id));
+        const nr = [...m.values()], sig = JSON.stringify([ch, del, cfgCh ? r.config : 0]);
+        if (sig === last && !del.length) { rows = nr; return; }
+        last = sig; rows = nr;
+        if (cfgCh) cfg = r.config && Object.keys(r.config).length ? r.config : undefined;
+        fire(); return;
+      }
       if (!loaded) { loaded = true; last = ''; }
+      lastT = r.t || 0; ep = r.ep || '';
       const sig = JSON.stringify([r.rows, r.config]);
       if (sig === last) return;
       last = sig;
@@ -79,6 +96,9 @@
   window.claude = {
     use: async n => n === 'user' ? { canEdit: async () => ensureAdmin(), isOwner: async () => false }
       : n === 'db' ? DB
+      : n === 'arsip' ? { load: async (from, to) => { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'arsip=' + from + '_' + to).then(r => r.json()); if (!r.ok) throw new Error(r.error || 'Gagal memuat arsip'); return r.rows || []; },
+                         info: async () => { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'info=1').then(r => r.json()); return r.info || null; },
+                         run: async action => { const r = await post({ action, pin }); if (!r.ok) throw new Error(r.error || 'Gagal'); return r; } }
       : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); } }
       : null
   };
