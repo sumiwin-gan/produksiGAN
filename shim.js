@@ -87,6 +87,7 @@
       return true;
     },
     logout: () => { pin = ''; try { localStorage.removeItem('pin'); } catch (e) {} },
+    req: o => post(Object.assign({ pin }, o)),   // aksi akun (users, usersave, userpin, sharedpin)
     changePin: async (oldPin, newPin) => {
       const r = await post({ action: 'changepin', pin: oldPin, newPin });
       if (r.ok) { pin = newPin; try { localStorage.setItem('pin', newPin); } catch (e) {} }
