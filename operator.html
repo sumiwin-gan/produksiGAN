@@ -351,7 +351,7 @@ const isLel = n => /^LELEHAN/i.test(String(n || ''));
 const inputOf = r => isN(r) ? wsum(r.mat) : (+r.kg || 0);
 const lelInOf = r => wsum((r.mat || []).filter(x => isLel(x[0])));
 /* Sisa cairan per lot: sw = sisa awal (terbawa dari lot sebelumnya di tungku yang sama), sa = sisa akhir (tertinggal saat FINISH).
-   Recovery = Output ÷ (Input + sisa awal − sisa akhir), supaya tidak ada lot yang "untung" >100% karena cairan lot sebelumnya. */
+   (Catatan lama — sekarang recovery mengikuti ACUAN di bawah: ingot ÷ material.) */
 const swOf = r => +(r && r.dr && r.dr.sw) || 0;
 const saOf = r => +(r && r.dr && r.dr.sa) || 0;
 const lelOf = r => +(r && r.dr && r.dr.lel) || 0;
@@ -1121,8 +1121,8 @@ async function act(a, v) {
       const nd = {...(y.dr || {}), process: procLog(y).map(q => +q[2] ? q : [q[0], q[1], now]), gi1:r[o] || 0, sa:r[o + 4] || 0};
       const net = inputOf(y) + swOf(y) - (r[o + 4] || 0);
       const ok = await upd(y.id, {dr: nd, out, pcs, g1:r[o + 1] || 0, sr:r[o + 2] || 0, sc:r[o + 3] || 0, js:tnow(), ket:O.ket},
-        'Lot ' + (y.lot || '') + ' selesai jam ' + tnow() + '. Recovery ' + pct(net > 0 ? out / net : 0) + '.',
-        ['FINISH', (M ? 'Molten ' + fmt(out) + ' kg · ' + potsOf(y).length + ' pot' : 'Ingot ' + fmt(out) + ' kg · ' + pcs + ' pcs') + ' · bahan ' + fmt(inputOf(y)) + ' kg' + (swOf(y) ? ' + sisa awal ' + fmt(swOf(y)) : '') + (r[o + 4] ? ' − sisa akhir ' + fmt(r[o + 4]) : '') + ' · rec ' + pct(net > 0 ? out / net : 0) + (r[o + 1] ? ' · gas dapur ' + fmt(y.g0) + '→' + fmt(r[o + 1]) : '') + (O.ket ? ' · ' + O.ket : '')]);
+        'Lot ' + (y.lot || '') + ' selesai jam ' + tnow() + '. Recovery ' + pct(inputOf(y) > 0 ? out / inputOf(y) : 0) + '.',
+        ['FINISH', (M ? 'Molten ' + fmt(out) + ' kg · ' + potsOf(y).length + ' pot' : 'Ingot ' + fmt(out) + ' kg · ' + pcs + ' pcs') + ' · bahan ' + fmt(inputOf(y)) + ' kg' + (swOf(y) ? ' + sisa awal ' + fmt(swOf(y)) : '') + (r[o + 4] ? ' − sisa akhir ' + fmt(r[o + 4]) : '') + ' · rec ' + pct(inputOf(y) > 0 ? out / inputOf(y) : 0) + (r[o + 1] ? ' · gas dapur ' + fmt(y.g0) + '→' + fmt(r[o + 1]) : '') + (O.ket ? ' · ' + O.ket : '')]);
       if (ok) { O.ket = ''; const done = rows.find(q => q.id === y.id); if (done && await confirmBox('Kirim info lot ke WhatsApp?', 'Pesan ringkasan lot sudah disiapkan. Anda tinggal pilih grup/kontak lalu tekan kirim.', 'BUKA WHATSAPP', '#25d366')) waOpen(waLot(done)); }
     }
   }
