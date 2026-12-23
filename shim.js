@@ -65,6 +65,20 @@
         update: async d => { local(() => { rows = rows.map(x => x.id === id ? { ...x, ...d } : x); }); await write({ action: 'update', id, data: d }); },
         delete: async () => { local(() => { rows = rows.filter(x => x.id !== id); }); await write({ action: 'delete', id }); }
       }),
+      /* Simpan banyak dokumen dalam SATU panggilan ke server: ops = [{id, data, upd}] (upd = gabung dengan data lama).
+         Kalau server belum diperbarui (aksi batch belum ada), otomatis kembali ke simpan satu per satu. */
+      batch: async ops => {
+        if (!ops || !ops.length) return;
+        local(() => { ops.forEach(o => { rows = o.upd ? rows.map(x => x.id === o.id ? { ...x, ...o.data } : x) : rows.filter(x => x.id !== o.id).concat({ id: o.id, ...o.data }); }); });
+        for (let i = 0; i < ops.length; i += 60) {            // dipecah per 60 dokumen supaya tidak melebihi batas waktu server
+          const part = ops.slice(i, i + 60);
+          try { await write({ action: 'batch', ops: part.map(o => ({ id: o.id, data: o.data, upd: !!o.upd })) }); }
+          catch (e) {
+            if (!/tidak dikenal/i.test(e.message || '')) throw e;
+            for (const o of part) await write({ action: o.upd ? 'update' : 'set', id: o.id, data: o.data });
+          }
+        }
+      },
       onSnapshot: fn => { cs.push(fn); start(); fn(snap()); return () => {}; }
     }),
     doc: () => ({

@@ -428,7 +428,7 @@ function procNext(r, v, finish = false) {
 }
 
 /* ---------- Status tungku ---------- */
-const STATUS = [['RUNNING','#15803d'],['STOP','#dc2626'],['TROUBLE','#a16207'],['PLANNED','#2563eb']];
+const STATUS = [['RUNNING','#15803d'],['STOP','#dc2626'],['TROUBLE','#a16207'],['TUNGGU BARANG','#ea580c'],['PLANNED','#2563eb']];
 /* Gambar mesin (warna ikut status, isi ikut tahap proses lot yang berjalan):
    TUNGKU      = dapur peleburan dengan cerobong
    REGENERATIF / RGF = tungku dengan 2 menara regenerator di kiri-kanan
@@ -779,7 +779,7 @@ function renderX() {
   /* Bar konteks: pilih tungku */
   const opts = cfg.tungku.map(t => {
     const r = rows.filter(q => isN(q) && !q.js && q.tungku === t).sort((p, q) => q.ts - p.ts)[0] || (t === O.tungku ? act : null);
-    const fs0 = furnaceState(t).state, mark = r ? '🟢 ' + sLabel(stageOf(r)) : fs0 === 'TROUBLE' ? '🟡 TROUBLE' : fs0 === 'PLANNED' ? '🔵 PLANNED' : '⚪ kosong';
+    const fs0 = furnaceState(t).state, mark = r ? '🟢 ' + sLabel(stageOf(r)) : fs0 === 'TROUBLE' ? '🟡 TROUBLE' : fs0 === 'TUNGGU BARANG' ? '🟠 TUNGGU BARANG' : fs0 === 'PLANNED' ? '🔵 PLANNED' : '⚪ kosong';
     return '<option value="' + esc(t) + '"' + (t === O.tungku ? ' selected' : '') + '>' + esc(t) + ' · ' + mark + '</option>';
   }).join('');
   const ctxHtml = '<button class="btn sec back" data-a="grid">‹ Semua tungku</button><div class="sel"><select id="selTungku" aria-label="Tungku">' + opts + '</select></div>' + userChip() +

@@ -18,6 +18,8 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .top .tt{line-height:1.15;min-width:0}.top .tt b{display:block;font-size:15px}.top .tt small{font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .top .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
 .dot{width:9px;height:9px;border-radius:50%;background:#facc15;display:inline-block}.dot.ok{background:#22c55e}.dot.er{background:#ef4444}
+.shb{background:#ffffff26;border:1px solid #ffffff55;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;margin-right:8px;cursor:pointer}
+#topbtn{display:flex;align-items:center}
 .ib{background:#ffffff1a;border:0;color:#fff;border-radius:10px;padding:8px;display:flex}
 main{max-width:720px;margin:0 auto;padding:14px 14px 110px}
 h2{font-size:20px;margin:6px 0 4px}.mut{color:var(--mut)}.sm{font-size:13px}
@@ -96,7 +98,7 @@ const mins = t => { const p = String(t).split(':').map(Number); return p[0] * 60
 const isoRx = /^\d{4}-\d{2}-\d{2}T/, nd = v => (typeof v === 'string' && isoRx.test(v)) ? ymd(new Date(v)) : v;
 const IC = {
   in:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/>', out:'<path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 21h16"/>',
-  sort:'<path d="M3 6h18M6 12h12M10 18h4"/>', stok:'<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/>', hist:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  sort:'<path d="M3 6h18M6 12h12M10 18h4"/>', pre:'<circle cx="8" cy="12" r="5"/><circle cx="8" cy="12" r="1.5"/><path d="M14 8h7M14 12h7M14 16h7"/>', cool:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>', stok:'<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/>', hist:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   fgin:'<path d="M4 7h11v10H4z"/><path d="M15 10h3l3 3v4h-6"/><path d="M8 3v4"/>', fgout:'<path d="M1 7h13v10H1zM14 10h4l3 3v4h-7"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   back:'<path d="M15 18l-6-6 6-6"/>', out2:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>', cam:'<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
   ok:'<path d="M5 12l5 5 9-10"/>', user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
@@ -126,7 +128,7 @@ const itemLbl = n => { const m = metaOf(n); return (m.induk || n) + (m.kat ? ' �
 const isActive = n => !metaOf(n).off;
 const LOCS = {PPIC:'PPIC', PROD:'Produksi', FG:'Finish Good'};
 const SRC_BY_JENIS = {Supplier:'BELI', PT:'PT', Customer:'TOLLING'};
-const SRC_TXT = {BELI:'Pembelian', PT:'Dari PT', TOLLING:'Titipan tolling', SORTIR:'Hasil sortir', JUAL:'Jual', CUST:'Kirim customer'};
+const SRC_TXT = {BELI:'Pembelian', PT:'Dari PT', TOLLING:'Titipan tolling', SORTIR:'Hasil sortir', PREPROSES:'Pre proses', JUAL:'Jual', CUST:'Kirim customer'};
 const itemsAt = loc => { const base = loc === 'PPIC' ? [...cfg.material, ...cfg.tambah] : loc === 'PROD' ? [...cfg.material, ...cfg.tambah, ...cfg.alloy] : [...cfg.alloy];   // sama dengan Backoffice
   const extra = stoks.filter(d => d.jenis === 'TRF' ? [stDr(d).from, stDr(d).to].includes(loc) : locOf(d) === loc).map(d => stDr(d).bahan);
   return [...new Set([...base, ...extra].filter(Boolean))]; };
@@ -158,7 +160,9 @@ const katTag = k => '<span class="badge" style="background:' + (k === KAT_T ? '#
 const katLotFG = lot => { const d = stoks.filter(z => z.jenis === 'TRF' && stDr(z).to === 'FG' && stDr(z).lot === lot && !['TOLAK','BATAL'].includes(stDr(z).st)).sort((a, b) => b.ts - a.ts)[0]; return d ? katOf(stDr(d)) : KAT_N; };
 const katDeliv = (lot, po) => lot && lot !== '-' ? katLotFG(lot) : katOf((cfg.po || []).find(p => p.nama === po));
 /* Material Tolling di PPIC (sama dengan Backoffice): masuk dari Customer = Tolling; keluar Tolling bila "Ambil dari stok: Tolling" */
+const isTolMat = n => !!metaOf(n).tol;   // material bertanda TOLLING di data Material (sama dengan Backoffice)
 function ppicTol(item) {   // titik awal = Reset stok (0) atau saldo awal arsip (dr.tol), lalu kejadian sesudahnya
+  if (isTolMat(item)) return Math.max(0, invOf(item, 'PPIC').kg);
   const a0 = stoks.filter(d => d.jenis === 'OPNAME' && locOf(d) === 'PPIC' && stDr(d).bahan === item && (/^RESET/.test(d.ket || '') || stDr(d).arsip)).sort((a, b) => b.ts - a.ts)[0], r0 = a0 ? +a0.ts || 0 : 0, v0 = a0 && !/^RESET/.test(a0.ket || '') ? +stDr(a0).tol || 0 : 0;
   return v0 + stoks.filter(d => stDr(d).bahan === item && +d.ts > r0).reduce((a, d) => { const x = stDr(d);
     if (d.jenis === 'MASUK' && locOf(d) === 'PPIC' && (srcOf(d) === 'TOLLING' || x.kat === KAT_T)) return a + (+d.kg || 0);
@@ -201,7 +205,9 @@ const autoPo = (pihak, item) => { const L = (cfg.po || []).filter(p => p.st !== 
 const mitraOf = jenis => (cfg.mitra || []).filter(m => jenis.includes(m.jenis) && !m.off).map(m => m.nama);
 const mitraJ = n => ((cfg.mitra || []).find(m => m.nama === n) || {}).jenis || '';
 const trukList = () => [...new Set(stoks.map(d => stDr(d).truk).filter(Boolean))];
-function shiftNow(now = new Date()) {
+/* Shift: otomatis dari jam (cfg.shiftHours), bisa dipilih manual dari tombol Shift di atas (seperti tablet Produksi). Manual berlaku sampai aplikasi ditutup / logout. */
+function shiftNow(now) { const a = shiftAuto(now || new Date()); return G.shiftM && !now ? {shift:G.shiftM, tgl:a.tgl} : a; }
+function shiftAuto(now = new Date()) {
   const [h1, h2] = (cfg.shiftHours || ['08:00','20:00']).map(mins), m = now.getHours() * 60 + now.getMinutes();
   if (m >= h1 && m < h2) return {shift:'1', tgl:ymd(now)};
   const d = new Date(now); if (m < h1) d.setDate(d.getDate() - 1); return {shift:'2', tgl:ymd(d)};
@@ -216,15 +222,20 @@ const setAc = () => document.documentElement.style.setProperty('--ac', S ? BAG[S
 const go = v => { G.v = v; G.items = []; G.f = {tgl:wibDate()}; G.foto = ''; G.th = ''; G.foto2 = ''; G.th2 = ''; G.rk = {}; G.rp = {}; G.rf = {}; G.done = null; window.scrollTo(0, 0); render(); };
 
 /* ---------- simpan ---------- */
+/* Simpan cepat: selama satu proses simpan (run), semua dokumen + catatan log dikumpulkan dulu (BQ)
+   lalu dikirim ke server dalam SATU panggilan (col.batch). Sebelumnya tiap item & log dikirim satu per satu → 10–15 detik. */
+let BQ = null;
 async function writeLog(jenis, ket) {
-  const sh = shiftNow(), ts = Date.now();
-  try { await col.doc('log-' + ts + '-' + Math.random().toString(36).slice(2)).set({kind:'log', jenis, ket, ts, tgl:sh.tgl, shift:sh.shift, crew:['Gudang · ' + S.nama], dr:{ref:''}}); } catch (e) {}
+  const sh = shiftNow(), ts = Date.now(), id = 'log-' + ts + '-' + Math.random().toString(36).slice(2), doc = {kind:'log', jenis, ket, ts, tgl:sh.tgl, shift:sh.shift, crew:['Gudang · ' + S.nama], dr:{ref:''}};
+  if (BQ) { BQ.push({id, data:doc}); return; }
+  col.doc(id).set(doc).catch(() => {});   // catatan log tidak perlu ditunggu
 }
 async function save(jenis, item, kg, tgl, x, pcs, foto) {
   const sh = shiftNow(), ts = Date.now(), id = 'stok-' + ts + '-' + Math.random().toString(36).slice(2, 6);
   const doc = {kind:'stok', jenis, kg, pcs:pcs || 0, ket:G.f.ket || '', ts, tgl:tgl || sh.tgl, shift:(x && x.shift) || sh.shift, crew:['Gudang · ' + S.nama], dr:{bahan:item, by:S.nama, app:'gudang', ...(x || {})}};
   if (foto) { doc.foto = foto; if (G.th) doc.dr.th = G.th; }
-  await col.doc(id).set(doc); stoks = stoks.concat({id, ...doc}); return id;
+  if (BQ) BQ.push({id, data:doc}); else await col.doc(id).set(doc);
+  stoks = stoks.concat({id, ...doc}); return id;
 }
 async function compressImage(file, maxDim, maxChars) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -244,7 +255,7 @@ const fotoBox = lbl => '<label>' + (lbl || 'Foto surat jalan / timbangan (opsion
   : '<div class="grow"><b>Ambil foto</b><br><small class="mut">Kamera atau galeri</small></div><label class="btn ghost sm" style="margin:0;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx)">' + ic('cam') + ' Foto<input type="file" accept="image/*" capture="environment" id="foto" hidden></label>') + '</div>';
 function itemList(o) {
   const tot = G.items.reduce((a, x) => a + x.kg, 0);
-  return '<label>' + (o.lbl || 'Daftar item') + '</label>' + G.items.map((x, i) => '<div class="it"><span class="no">' + (i + 1) + '</span><div class="nm"><b>' + esc(itemLbl(x.item)) + '</b><small>' + [x.lot ? 'Lot ' + x.lot + (G.v === 'fgout' && katLotFG(x.lot) === KAT_T ? ' (TOLLING)' : '') : '', x.sj ? 'SJ ' + fmt(x.sj) + ' kg' : '', x.pcs ? fmt(x.pcs) + ' pcs' : ''].filter(Boolean).join(' · ') + '</small></div><span class="kg">' + fmt(x.kg) + ' kg</span><button class="x" data-a="itdel" data-v="' + i + '">×</button></div>').join('') +
+  return '<label>' + (o.lbl || 'Daftar item') + '</label>' + G.items.map((x, i) => '<div class="it"><span class="no">' + (i + 1) + '</span><div class="nm"><b>' + esc(itemLbl(x.item)) + '</b><small>' + [x.lot ? 'Lot ' + x.lot + (G.v === 'fgout' && katLotFG(x.lot) === KAT_T ? ' (TOLLING)' : '') : '', x.sj ? 'SJ ' + fmt(x.sj) + ' kg' : '', x.pcs ? fmt(x.pcs) + ' pcs' : '', x.scl ? '<span class="scl-tag">⚖ dari timbangan</span>' : ''].filter(Boolean).join(' · ') + '</small></div><span class="kg">' + fmt(x.kg) + ' kg</span><button class="x" data-a="itdel" data-v="' + i + '">×</button></div>').join('') +
     '<button class="add" data-a="itadd">＋ Tambah ' + (o.unit || 'item') + '</button>' + (G.items.length ? '<div class="tot"><span>' + G.items.length + ' item</span><span>' + fmt(tot) + ' kg</span></div>' : '');
 }
 const head = (t, d) => '<div class="row" style="margin-top:4px"><button class="ib" style="background:#fff;color:var(--tx);border:1px solid var(--bd)" data-a="home">' + ic('back') + '</button><div><h2 style="margin:0">' + t + '</h2>' + (d ? '<div class="mut sm">' + d + '</div>' : '') + '</div></div>';
@@ -263,12 +274,12 @@ function vLogin() {
 function vHome() {
   const b = S.bag, loc = BAG[b].loc, today = wibDate(), my = stoks.filter(d => d.tgl === today && (d.crew || []).some(c => c === 'Gudang · ' + S.nama));
   const T = [];
-  if (b === 'PPIC') T.push(['in', 'Incoming', 'Timbang mobil & jumbo bag per DPB', '#15803d', tmbOpen().length], ...(pendingTo('PPIC').length ? [['ppin', 'Terima dari FG', 'Produk dari Finish Good', '#0f766e', pendingTo('PPIC').length]] : []), ['out', 'Kirim Barang', 'Ke Produksi, GAN, customer', '#2563eb'], ['stok', 'Stok PPIC', 'Cek stok bahan', '#7c3aed'], ['hist', 'Riwayat', 'Transaksi hari ini', '#64748b']);
+  if (b === 'PPIC') T.push(['in', 'Incoming', 'Timbang mobil & jumbo bag per DPB', '#15803d', tmbOpen().length], ...(pendingTo('PPIC').length ? [['ppin', 'Terima dari FG', 'Produk dari Finish Good', '#0f766e', pendingTo('PPIC').length]] : []), ['out', 'Kirim Barang', 'Ke Produksi, GAN, customer', '#2563eb'], ['pre', 'Pre Proses', 'Ball Mill / Shredder', '#9333ea'], ['cool', 'Coolant Check', 'Before · after · oil · lost', '#0891b2'], ['stok', 'Stok PPIC', 'Cek stok bahan', '#7c3aed'], ['hist', 'Riwayat', 'Transaksi hari ini', '#64748b']);
   if (b === 'SORT') T.push(['sort', 'Input Hasil Sortir', 'Per shift', '#0f7c8c'], ['stok', 'Stok Material', 'Cek stok bahan', '#7c3aed'], ['hist', 'Riwayat', 'Transaksi hari ini', '#64748b']);
   if (b === 'PROD') T.push(['prin', 'Terima dari PPIC / FG', 'Cek foto timbangan & material, lalu terima', '#2563eb', pendingTo('PROD').length], ['hist', 'Riwayat Penerimaan', 'Kirim vs terima & selisih', '#64748b']);
   if (b === 'FG') T.push(['fgin', 'Terima dari Produksi', 'Lot yang dikirim produksi', '#15803d', pendingTo('FG').length], ['fgout', 'Kirim ke Customer', 'Truk, rit, PO', '#c2410c'], ['fgtrf', 'Kirim ke PPIC / Produksi', 'Produk untuk dilebur ulang', '#0f766e'], ['stok', 'Stok Finish Good', 'Cek stok produk', '#7c3aed'], ['hist', 'Riwayat', 'Transaksi hari ini', '#64748b']);
   const kin = my.filter(d => d.jenis === 'MASUK' || (d.jenis === 'TRF' && stDr(d).to === loc)).reduce((a, d) => a + (+d.kg || 0), 0), kout = my.filter(d => d.jenis === 'KELUAR' || (d.jenis === 'TRF' && stDr(d).from === loc)).reduce((a, d) => a + (+d.kg || 0), 0);
-  return '<h2>Halo, ' + esc(S.nama) + '</h2><div class="mut">' + BAG[b].n + ' · ' + dmy(today) + ' · Shift ' + shiftNow().shift + '</div>' +
+  return '<h2>Halo, ' + esc(S.nama) + '</h2><div class="mut">' + BAG[b].n + ' · ' + dmy(today) + ' · Shift ' + shiftNow().shift + (G.shiftM ? ' (pilih manual)' : '') + '</div>' +
     '<div class="tiles">' + T.map(([k, n, d, c, bd]) => '<button class="tile" style="--c:' + c + '" data-a="go" data-v="' + k + '">' + (bd ? '<span class="bd">' + bd + '</span>' : '') + '<span class="ti">' + ic(k === 'fgin' || k === 'prin' || k === 'ppin' ? 'fgin' : k === 'fgtrf' ? 'out' : k) + '</span><b>' + n + '</b><small>' + d + '</small></button>').join('') + '</div>' +
     (b === 'PROD' ? '' : '<div class="card"><h3>Input saya hari ini</h3><div class="sum"><div><span>Transaksi</span><b>' + my.length + '</b></div><div><span>' + (b === 'SORT' ? 'Hasil sortir' : 'Masuk') + '</span><b>' + fmt(b === 'SORT' ? my.filter(d => d.jenis === 'MASUK').reduce((a, d) => a + (+d.kg || 0), 0) : kin) + ' kg</b></div>' + (b !== 'SORT' ? '<div><span>Keluar</span><b>' + fmt(kout) + ' kg</b></div>' : '') + '</div></div>') + (b === 'PROD' ? vRecvSum() : '');
 }
@@ -304,7 +315,7 @@ function vTmbList() {
 }
 function vTmbNew() {
   return head('Mobil datang', 'Langkah 1 dari 3 · timbang mobil isi') + '<div class="card">' + fld('Tanggal', inp('tgl', ' type="date"')) +
-    fld('Dari (supplier / PT / customer tolling)', sel('pih', mitraOpts())) + fld('No. Surat Jalan supplier', inp('sj')) +
+    fld('Dari (supplier / PT / customer tolling)', sel('pih', mitraOpts())) + fld('No. Surat Jalan supplier', inp('sj')) + fld('No. PO', inp('po', ' autocomplete="off"')) +
     '<div class="two"><div>' + fld('No. polisi', inp('truk', ' list="trl" autocomplete="off" placeholder="mis. B 1234 XY"')) + '</div><div>' + fld('Sopir', inp('sopir', ' autocomplete="off"')) + '</div></div><datalist id="trl">' + trukList().map(t => '<option value="' + esc(t) + '">').join('') + '</datalist>' +
     fld('Berat mobil isi (kg)', inp('isi', ' type="number" inputmode="decimal" placeholder="Timbang lalu isi di sini" style="font-size:20px;font-weight:800"')) + fld('Keterangan', inp('ket', ' placeholder="opsional"')) + '</div>' +
     '<div class="card">' + fotoBox() + '</div>' + footBtn('Simpan timbang mobil isi', 'tmbisi');
@@ -314,7 +325,7 @@ function vTmb() {
   if (!d) return head('Mobil', '') + '<div class="card mut">Data mobil tidak ditemukan. Mungkin sudah diarsip atau dihapus.</div>';
   const x = stDr(d), c = tmbCalc(x), open = tmbIsOpen(d), [t, col2] = TMB_ST[x.st] || [x.st, '#64748b'], who = s => esc(String(s || '').replace(/^(Backoffice|Gudang) · /, ''));
   const fl = (f, th) => f || th ? ' · <a href="' + esc(f || th) + '" target="_blank" rel="noopener">📷 foto</a>' : '';
-  let h = head('Mobil ' + esc(x.truk || '-'), esc(x.pihak || '-') + (x.sj ? ' · SJ ' + esc(x.sj) : '')) +
+  let h = head('Mobil ' + esc(x.truk || '-'), esc(x.pihak || '-') + (x.sj ? ' · SJ ' + esc(x.sj) : '') + (x.po ? ' · PO ' + esc(x.po) : '')) +
     '<div class="card"><span class="badge" style="background:' + col2 + '">' + esc(t) + '</span> <span class="mut sm">' + dmy(d.tgl) + (x.sopir ? ' · Sopir ' + esc(x.sopir) : '') + '</span>' + (d.ket ? '<div class="mut sm" style="margin-top:6px">' + esc(d.ket) + '</div>' : '') + (x.why ? '<div class="msg er">Dibatalkan: ' + esc(x.why) + '</div>' : '') + '</div>';
   h += '<div class="card"><h3>1. Mobil isi</h3><div class="row" style="justify-content:space-between"><span class="mut sm">' + jam(x.tsI || d.ts) + ' · ' + who(x.byI) + fl(d.foto, x.th) + '</span><b style="font-size:20px">' + fmt(x.isi) + ' kg</b></div></div>';
   h += '<div class="card"><h3>2. Mobil kosong</h3>' + (+x.kosong > 0
@@ -374,14 +385,148 @@ async function tmbPut(d, patch, top) {   // ubah tiket: dr diganti utuh dari ver
 function vIn() {
   return head('Incoming tanpa timbang mobil', 'Bahan masuk ke gudang PPIC') + '<div class="card">' + fld('Tanggal', inp('tgl', ' type="date"')) +
     fld('Dari (supplier / PT / customer tolling)', sel('pih', [...mitraOf(['Supplier']).map(n => [n, n + ' · Supplier']), ...mitraOf(['PT']).map(n => [n, n + ' · PT lain']), ...mitraOf(['Customer']).map(n => [n, n + ' · Tolling'])])) +
-    fld('No. Surat Jalan', inp('sj')) + fld('Keterangan', inp('ket', ' placeholder="opsional"')) + '</div><div class="card">' + itemList({lbl:'Bahan yang diterima', unit:'bahan'}) + '</div><div class="card">' + fotoBox() + '</div>' + footBtn('Simpan Penerimaan', 'savein');
+    fld('No. Surat Jalan', inp('sj')) + fld('No. PO', inp('po')) + fld('Keterangan', inp('ket', ' placeholder="opsional"')) + '</div><div class="card">' + itemList({lbl:'Bahan yang diterima', unit:'bahan'}) + '</div><div class="card">' + fotoBox() + '</div>' + footBtn('Simpan Penerimaan', 'savein');
+}
+/* ---------- Timbangan langsung (indikator RS232 → kabel USB, Web Serial: Chrome/Edge di laptop/PC) ----------
+   Membaca angka berat terus-menerus dari indikator (mis. Weightronx X110). "Ambil berat" mengisi kg dan menandai baris itu
+   sebagai berat dari timbangan (dr.scl = 1); angka yang diketik manual tidak bertanda. */
+const SCL = {port:null, reader:null, on:false, kg:null, st:false, raw:'', ts:0, hist:[], err:'', got:{}, set:false,
+  baud:+(lsGet('sclBaud') || 9600), rev:lsGet('sclRev') === '1'};
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+const sclOk = () => !!(navigator.serial && window.isSecureContext);
+const sclLive = () => SCL.on && SCL.kg != null && Date.now() - SCL.ts < 3000;
+function sclParse(line) {   // ST,GS,+00063.0kg · wn0063.0kg · =00.3600 (XK3190, angka terbalik) · "   63 kg"
+  const t = String(line).replace(/[\x00-\x1f\x7f]/g, ' ').trim(); if (!t) return null;
+  let s = t, rev = SCL.rev; if (/^=/.test(s)) { rev = true; s = s.slice(1); }
+  const m = s.match(/([-+])?\s*(\d+(?:[.,]\d+)?)/); if (!m) return null;
+  let num = m[2].replace(',', '.'); if (rev) num = num.split('').reverse().join('');
+  let v = parseFloat(num); if (isNaN(v)) return null; if (m[1] === '-' || (rev && /-\s*$/.test(s))) v = -v;
+  const st = /(^|[^A-Z])(US|UNST|MOTION)([^A-Z]|$)/i.test(t) ? false : /(^|[^A-Z])ST([^A-Z]|$)/i.test(t) ? true : null;
+  return {kg:Math.round(v * 1000) / 1000, st};
+}
+function sclLine(l) {
+  const t = String(l).trim(); if (!t) return; SCL.raw = t; const w = sclParse(t); if (!w) return sclPaint();
+  const now = Date.now(); SCL.hist = SCL.hist.filter(h => now - h.t < 1500).concat({t:now, kg:w.kg});
+  SCL.kg = w.kg; SCL.ts = now; SCL.st = w.st != null ? w.st && SCL.hist.every(h => h.kg === w.kg) : SCL.hist.length >= 3 && SCL.hist.every(h => h.kg === w.kg);
+  sclPaint();
+}
+async function sclLoop(p) {
+  const dec = new TextDecoder(); let buf = '';
+  while (SCL.on && p.readable) {
+    const r = p.readable.getReader(); SCL.reader = r;
+    try { for (;;) { const {value, done} = await r.read(); if (done) break; buf += dec.decode(value, {stream:true});
+        const parts = buf.split(/[\r\n\x02\x03]+|(?==)/); buf = parts.pop(); if (buf.length > 60) { parts.push(buf); buf = ''; } parts.forEach(sclLine); } }
+    catch (e) { if (SCL.on) SCL.err = 'Koneksi timbangan terputus (' + (e.message || e) + '). Klik Sambungkan lagi.'; }
+    finally { try { r.releaseLock(); } catch (e) {} }
+    if (!SCL.on) break;
+  }
+  SCL.on = false; sclPaint(1);
+}
+async function sclClose() { const p = SCL.port; SCL.on = false; try { SCL.reader && await SCL.reader.cancel(); } catch (e) {} try { p && await p.close(); } catch (e) {} }
+async function sclConnect(pick) {
+  if (!sclOk()) { SCL.err = 'Browser ini tidak bisa membaca timbangan. Pakai Chrome / Edge di laptop / PC.'; return sclPaint(1); }
+  try {
+    let p = pick ? null : (await navigator.serial.getPorts())[0];
+    if (!p) p = await navigator.serial.requestPort();
+    if (SCL.port) await sclClose();
+    await p.open({baudRate:SCL.baud, dataBits:8, stopBits:1, parity:'none'});
+    SCL.port = p; SCL.on = true; SCL.err = ''; SCL.kg = null; SCL.raw = ''; SCL.hist = []; sclPaint(1); sclLoop(p);
+    setTimeout(() => { if (SCL.on && !SCL.raw) { SCL.err = 'Tersambung, tapi belum ada data dari indikator. Cek baud rate (⚙) dan pastikan output RS232 indikator diset continuous.'; sclPaint(1); } }, 4000);
+  } catch (e) { SCL.on = false; SCL.err = e.name === 'NotFoundError' ? 'Belum ada port yang dipilih. Pastikan kabel USB timbangan tercolok, lalu pilih port-nya.' : e.name === 'InvalidStateError' ? 'Port sedang dipakai program lain (mis. aplikasi timbangan lain). Tutup program itu dulu.' : 'Gagal membuka timbangan: ' + (e.message || e); sclPaint(1); }
+}
+if (navigator.serial) navigator.serial.addEventListener('disconnect', e => { if (e.target === SCL.port || e.port === SCL.port) { SCL.on = false; SCL.err = 'Kabel timbangan dicabut.'; sclPaint(1); } });
+function sclView() {
+  const live = sclLive(), c = live ? (SCL.st ? '#16a34a' : '#f59e0b') : SCL.on ? '#94a3b8' : '#dc2626';
+  return '<div class="scl-top"><span class="scl-dot" style="background:' + c + '"></span><b>Timbangan</b><small>' + (live ? (SCL.st ? 'stabil' : 'belum stabil, tunggu…') : SCL.on ? 'tersambung · menunggu data' : 'belum tersambung') + '</small></div>' +
+    '<div class="scl-kg" style="color:' + (live ? (SCL.st ? 'inherit' : '#b45309') : '#94a3b8') + '">' + (live ? fmt(SCL.kg) : '—') + ' <small>kg</small></div>';
+}
+function sclInner() {
+  const live = sclLive();
+  return '<div class="scl-v">' + sclView() + '</div>' + (SCL.err ? '<div class="scl-er">' + esc(SCL.err) + '</div>' : '') +
+    '<div class="scl-bt">' + (SCL.on ? '<button type="button" data-scl="take" class="scl-take"' + (live && SCL.st && SCL.kg > 0 ? '' : ' disabled') + '>⚖ Ambil berat</button>' : '<button type="button" data-scl="con" class="scl-take">Sambungkan timbangan</button>') +
+    '<button type="button" data-scl="set" class="scl-g" title="Pengaturan timbangan">⚙</button></div>' +
+    (SCL.set ? '<div class="scl-set"><label>Baud rate <select data-scl="baud">' + [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map(b => '<option' + (b === SCL.baud ? ' selected' : '') + '>' + b + '</option>').join('') + '</select></label>' +
+      '<label><input type="checkbox" data-scl="rev"' + (SCL.rev ? ' checked' : '') + '> Angka terbalik</label><button type="button" data-scl="pick">Ganti port</button>' + (SCL.on ? '<button type="button" data-scl="off">Putuskan</button>' : '') +
+      '<div class="scl-raw">Data mentah terakhir: <code>' + esc(SCL.raw || '—') + '</code><br><small>Kalau angka di sini tidak sama dengan indikator, foto bagian ini dan kirim ke admin sistem.</small></div></div>' : '');
+}
+const sclBox = tg => sclOk() ? '<div class="sclb" data-tg="' + tg + '">' + sclInner() + '</div>' : '';
+function sclPaint(full) {
+  document.querySelectorAll('.sclb').forEach(el => { if (full) { el.innerHTML = sclInner(); return; }
+    const v = el.querySelector('.scl-v'); if (v) v.innerHTML = sclView(); const b = el.querySelector('[data-scl=take]'); if (b) b.disabled = !(sclLive() && SCL.st && SCL.kg > 0); });
+}
+setInterval(() => { if (SCL.on) sclPaint(); }, 1000);   // data berhenti mengalir → tampilan ikut kosong
+const sclFrom = id => { const el = document.getElementById(id); return !!(el && SCL.got[id] != null && +el.value === SCL.got[id]); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-scl]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return; e.preventDefault(); e.stopPropagation();
+  const k = b.dataset.scl, box = b.closest('.sclb');
+  if (k === 'con') return sclConnect(false); if (k === 'pick') return sclConnect(true);
+  if (k === 'off') { sclClose().then(() => sclPaint(1)); return; }
+  if (k === 'set') { SCL.set = !SCL.set; return sclPaint(1); }
+  if (k === 'take') { if (!(sclLive() && SCL.st && SCL.kg > 0)) return; sclTake(box ? box.dataset.tg : '', SCL.kg); }
+}, true);
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.scl; if (!k) return;
+  if (k === 'baud') { SCL.baud = +e.target.value || 9600; lsSet('sclBaud', SCL.baud); if (SCL.on) sclConnect(false); }
+  if (k === 'rev') { SCL.rev = e.target.checked; lsSet('sclRev', SCL.rev ? '1' : '0'); } }, true);
+const SCL_CSS = '.sclb{border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;margin:10px 0;background:#f8fafc}.scl-top{display:flex;align-items:center;gap:8px}.scl-top small{color:#64748b}.scl-dot{width:10px;height:10px;border-radius:50%;display:inline-block}' +
+  '.scl-kg{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0 6px}.scl-kg small{font-size:14px;font-weight:600}.scl-bt{display:flex;gap:8px}.scl-take{flex:1;background:#15803d;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:15px}' +
+  '.scl-take:disabled{background:#94a3b8;cursor:not-allowed}.scl-g{width:auto;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer}.scl-er{color:#b91c1c;font-size:13px;margin:4px 0 8px}' +
+  '.scl-set{margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px}.scl-set label{display:flex;gap:6px;align-items:center;margin:0}.scl-set select{width:auto;padding:4px 8px}.scl-set button{width:auto;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}' +
+  '.scl-raw{width:100%;color:#475569}.scl-raw code{background:#e2e8f0;padding:1px 6px;border-radius:4px;word-break:break-all}.scl-tag{color:#15803d;font-weight:700}' +
+  'body[data-theme=dark] .sclb{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.15)}';
+(() => { const s = document.createElement('style'); s.textContent = SCL_CSS; document.head.appendChild(s); })();
+function sclTake(tg, kg) {   // HP/laptop gudang: isi kolom Berat di lembar tambah material
+  const el = document.getElementById(tg); if (!el) return; el.value = kg; SCL.got[tg] = kg; el.style.background = '#dcfce7'; setTimeout(() => { el.style.background = ''; }, 1500); toast('Berat ' + fmt(kg) + ' kg dari timbangan');
+}
+/* Rencana kirim PPIC → Produksi (diisi PPIC di Backoffice, menu Rencana Kirim ke Produksi). Panduan saat mengirim: rencana vs sudah terkirim shift ini. */
+function kplanCard() {
+  const tgl = wibDate(), sh = String(shiftNow().shift), d = rptDocs.filter(x => x.jenis === 'KPLAN' && x.tgl === tgl && String(x.shift) === sh).sort((a, b) => (+b.ts || 0) - (+a.ts || 0))[0];
+  const L = d ? ((d.dr && d.dr.L) || []).filter(x => x && x.m && +x.kg > 0) : []; if (!L.length) return '';
+  const S = {}; stoks.filter(x => x.jenis === 'TRF' && stDr(x).from === 'PPIC' && stDr(x).to === 'PROD' && !['BATAL','TOLAK'].includes(stDr(x).st) && x.tgl === tgl && String(x.shift) === sh).forEach(x => { const m = stDr(x).bahan; S[m] = (S[m] || 0) + (+x.kg || 0); });
+  const M = {}; L.forEach(x => { const o = M[x.m] = M[x.m] || {m:x.m, kg:0, t:[]}; o.kg += +x.kg; if (x.t && !o.t.includes(x.t)) o.t.push(x.t); });
+  const R = Object.values(M).sort((a, b) => b.kg - a.kg), tp = R.reduce((a, x) => a + x.kg, 0), ts = R.reduce((a, x) => a + Math.min(S[x.m] || 0, x.kg), 0);
+  return '<div class="card"><h3 style="margin:0 0 4px">Rencana kirim ke Produksi</h3><div class="mut sm">' + dmy(tgl) + ' · Shift ' + sh + ' · terkirim ' + fmt(ts) + ' / ' + fmt(tp) + ' kg (' + (tp ? Math.round(100 * ts / tp) : 0) + '%)</div>' +
+    R.map((x, i) => { const s2 = S[x.m] || 0, sisa = Math.max(0, x.kg - s2), stk = invOf(x.m, 'PPIC').kg, c = s2 >= x.kg - 0.0001 ? '#15803d' : s2 > 0 ? '#b45309' : '#dc2626';
+      return '<div class="it"><span class="no">' + (i + 1) + '</span><div class="nm"><b>' + esc(itemLbl(x.m)) + (isTolMat(x.m) ? ' · <span style="color:#7c3aed">TOLLING</span>' : '') + '</b><small>' + (x.t.length ? esc(x.t.join(', ')) + ' · ' : '') + 'terkirim ' + fmt(s2) + ' / ' + fmt(x.kg) + ' kg' + (sisa > stk + 0.0001 ? ' · <b style="color:#dc2626">stok kurang (' + fmt(stk) + ' kg)</b>' : '') + '</small></div><span class="kg" style="color:' + c + '">' + (sisa > 0 ? 'sisa ' + fmt(sisa) : '✓ selesai') + '</span></div>'; }).join('') + '</div>';
 }
 function vOut() {
-  return head('Kirim Barang', 'Dari gudang PPIC') + '<div class="card">' + fld('Tanggal', inp('tgl', ' type="date"')) +
+  return head('Kirim Barang', 'Dari gudang PPIC') + kplanCard() + '<div class="card">' + fld('Tanggal', inp('tgl', ' type="date"')) +
     fld('Tujuan', sel('pih', [['__PROD', 'PRODUKSI (internal)'], ...mitraOf(['PT']).map(n => [n, n + ' · PT lain']), ...mitraOf(['Customer']).map(n => [n, n + ' · Customer'])])) +
     '<div class="two"><div>' + fld('Truk', inp('truk', ' list="trl" autocomplete="off" placeholder="mis. Truk GAN"')) + '</div><div>' + fld('Rit', inp('rit', ' type="number" inputmode="numeric" placeholder="1"')) + '</div></div><datalist id="trl">' + trukList().map(t => '<option value="' + esc(t) + '">').join('') + '</datalist>' +
     (ppicHasTol() ? fld('Ambil dari stok', sel('kat', [[KAT_T, 'TOLLING (titipan customer)']], 'NON TOLLING (stok sendiri)')) : '') +
     fld('No. Surat Jalan', inp('sj', ' placeholder="kosongkan = nomor otomatis"')) + fld('Keterangan', inp('ket', ' placeholder="opsional"')) + '</div><div class="card">' + itemList({lbl:'Material yang dikirim', unit:'material'}) + '</div><div class="card">' + fotoBox('Foto timbangan — angka kg terlihat (wajib ke Produksi)') + fotoBoxM() + '<p class="mut sm" style="margin:8px 0 0">Kiriman ke Produksi wajib 2 foto: angka timbangan dan materialnya. Ke customer / PT: opsional.</p></div>' + footBtn('Kirim', 'saveout');
+}
+/* ---------- Pre Proses (Ball Mill / Shredder): material input → hasil output. Input berkurang, output masuk stok PPIC, selisih = loss ---------- */
+const PRE_MESIN = ['Ball Mill', 'Shredder'];
+function vPre() {
+  const kgI = +G.f.kgi || 0, tot = G.items.reduce((a, x) => a + x.kg, 0), loss = kgI - tot, s = G.f.inb ? invOf(G.f.inb, 'PPIC') : null;
+  const today = stoks.filter(d => srcOf(d) === 'PREPROSES' && d.jenis === 'KELUAR' && d.tgl === wibDate());
+  return head('Pre Proses', 'Shift ' + shiftNow().shift + ' · input berkurang, hasil masuk stok PPIC') + '<div class="card">' + fld('Tanggal', inp('tgl', ' type="date"')) +
+    fld('Mesin', sel('mesin', PRE_MESIN, '— pilih mesin —')) +
+    fld('Material input', sel('inb', itemsFor('PPIC').map(n => [n, itemLbl(n) + (invOf(n, 'PPIC').tracked ? ' · stok ' + fmt(invOf(n, 'PPIC').kg) + ' kg' : '')]), '— pilih material yang diproses —')) +
+    (s && s.tracked ? '<div class="mut sm" style="margin-top:-4px">Stok PPIC sekarang ' + fmt(s.kg) + ' kg</div>' : '') +
+    fld('Berat input (kg)', inp('kgi', ' type="number" inputmode="decimal" placeholder="0" style="font-size:18px;font-weight:800"')) + fld('Keterangan', inp('ket', ' placeholder="mis. UBC press high"')) + '</div>' +
+    '<div class="card">' + itemList({lbl:'Hasil / output', unit:'hasil'}) +
+      (kgI > 0 && G.items.length ? '<div class="hist" id="precalc" style="padding:8px 0"><div style="flex:1">Loss (input − output)</div><b style="color:' + (loss < 0 ? 'var(--bad)' : 'inherit') + '">' + fmt(loss) + ' kg (' + (loss / kgI * 100).toFixed(2).replace('.', ',') + '%)</b></div>' : '') + '</div>' +
+    '<div class="card">' + fotoBox() + '</div>' +
+    (today.length ? '<div class="card"><h3>Pre proses hari ini (' + today.length + ')</h3>' + today.map(d => '<div class="hist"><div style="flex:1"><b>' + esc(stDr(d).mesin || '-') + '</b> · ' + esc(itemLbl(stDr(d).bahan)) + '<br><small class="mut">' + jam(d.ts) + ' · ' + esc((d.crew || []).join(', ').replace('Gudang · ', '')) + '</small></div><b>' + fmt(d.kg) + ' kg</b></div>').join('') + '</div>' : '') +
+    footBtn('Simpan Pre Proses', 'savepre');
+}
+/* ---------- Coolant Check: cek oli / coolant material datang. Catatan (kind 'rpt' jenis 'COOL'), stok tidak berubah. Lost = before − after − oil ---------- */
+function coolCalc() { const b = +G.f.cb || 0, a = +G.f.ca || 0, o = +G.f.co || 0, l = b - a - o; return {b, a, o, l}; }
+function coolCalcH() { const c = coolCalc(); if (!(c.b > 0)) return '<span class="mut">Isi before, after, dan oil — lost dihitung otomatis.</span>';
+  const pc = v => (v / c.b * 100).toFixed(2).replace('.', ',') + '%';
+  return '<div class="sum"><div><span>Oil</span><b>' + fmt(c.o) + ' kg · ' + pc(c.o) + '</b></div><div style="border-left-color:' + (c.l < 0 ? 'var(--bad)' : 'var(--ac)') + '"><span>Lost (otomatis)</span><b style="color:' + (c.l < 0 ? 'var(--bad)' : 'inherit') + '">' + fmt(c.l) + ' kg · ' + pc(c.l) + '</b></div></div>' + (c.l < 0 ? '<div style="color:var(--bad);font-size:13px;margin-top:6px">After + oil lebih besar dari before — cek lagi angkanya.</div>' : ''); }
+function vCool() {
+  const pos = [...new Set(stoks.filter(d => d.jenis === 'MASUK' && stDr(d).po).map(d => stDr(d).po).concat(tmbs().map(d => (d.dr || {}).po).filter(Boolean)))].slice(-80);
+  const today = rptDocs.filter(d => d.jenis === 'COOL' && d.tgl === wibDate()).sort((a, b) => (+b.ts || 0) - (+a.ts || 0));
+  return head('Coolant Check', 'Cek oli / coolant material datang · tidak mengubah stok') + '<div class="card">' +
+    '<div class="two"><div>' + fld('Tanggal kedatangan', inp('tgld', ' type="date"')) + '</div><div>' + fld('No. PO', inp('po', ' list="pol" autocomplete="off"') + '<datalist id="pol">' + pos.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>') + '</div></div>' +
+    fld('Nama material', sel('cbh', itemsFor('PPIC'), '— pilih material —')) +
+    '<div class="two"><div>' + fld('Before (kg)', inp('cb', ' type="number" inputmode="decimal"')) + '</div><div>' + fld('After (kg)', inp('ca', ' type="number" inputmode="decimal"')) + '</div></div>' +
+    fld('Oil (kg)', inp('co', ' type="number" inputmode="decimal"')) + '<div id="coolcalc" style="margin-top:10px">' + coolCalcH() + '</div>' + fld('Keterangan', inp('ket', ' placeholder="opsional"')) + '</div>' +
+    '<div class="card">' + fotoBox() + '</div>' +
+    (today.length ? '<div class="card"><h3>Coolant check hari ini (' + today.length + ')</h3>' + today.map(d => { const x = d.dr || {}; return '<div class="hist"><div style="flex:1"><b>' + esc(itemLbl(x.bahan)) + '</b>' + (x.po ? ' · PO ' + esc(x.po) : '') + '<br><small class="mut">Before ' + fmt(x.before) + ' · after ' + fmt(x.after) + ' · oil ' + fmt(x.oil) + ' kg · ' + jam(d.ts) + '</small></div><b>Lost ' + fmt(x.lost) + ' kg</b></div>'; }).join('') + '</div>' : '') +
+    footBtn('Simpan Coolant Check', 'savecool');
 }
 function vSort() {
   if (!G.f.sh) G.f.sh = shiftNow().shift;
@@ -455,9 +600,9 @@ function render() {
   setAc();
   const c = $('conn'); c.className = 'dot' + (dbOk === true ? ' ok' : dbOk === false ? ' er' : '');
   $('sub').textContent = S ? BAG[S.bag].n + ' · ' + S.nama : (DIV_BAGS[URL_D] ? BAGS.map(k => BAG[k].n).join(' · ') : 'PPIC · Sortir · Produksi · FG');
-  $('topbtn').innerHTML = S ? '<button class="ib" data-a="logout" title="Keluar">' + ic('out2') + '</button>' : '';
+  $('topbtn').innerHTML = S ? (S.bag !== 'PROD' ? '<button class="shb" data-a="shift" title="Pilih shift">Shift ' + shiftNow().shift + (G.shiftM ? ' ✎' : '') + '</button>' : '') + '<button class="ib" data-a="logout" title="Keluar">' + ic('out2') + '</button>' : '';
   if (!S) { $('app').innerHTML = vLogin(); return; }
-  const V = {home:vHome, ppin:vRecv, fgtrf:vFgtrf, in:vTmbList, inq:vIn, tmbnew:vTmbNew, tmb:vTmb, out:vOut, sort:vSort, fgin:vRecv, prin:vRecv, fgout:vFgout, stok:vStok, hist:vHist}[G.v] || vHome;
+  const V = {home:vHome, ppin:vRecv, fgtrf:vFgtrf, in:vTmbList, inq:vIn, tmbnew:vTmbNew, tmb:vTmb, out:vOut, pre:vPre, cool:vCool, sort:vSort, fgin:vRecv, prin:vRecv, fgout:vFgout, stok:vStok, hist:vHist}[G.v] || vHome;
   $('app').innerHTML = G.done ? vDone() : V();
   navSync();
 }
@@ -473,12 +618,12 @@ function itemSheet() {
   lots.forEach(l => { const k = l.item + '|' + l.kat; if (!first[k] && l.lot !== '-') first[k] = l.lot; });
   const list = itemsFor(loc).map(n => ({n, s:invOf(n, loc)}));
   const o = document.createElement('div'); o.className = 'ov';
-  const step1 = () => '<div class="sheet"><h3>Pilih ' + (v === 'sort' ? 'hasil sortir' : v === 'fgout' ? 'produk / lot' : 'bahan') + '</h3><input id="sq" placeholder="Cari…" autocomplete="off"><div class="list" id="sl" style="margin-top:8px">' + rows('') + '</div><button class="btn ghost" style="margin-top:12px" data-m="x">Batal</button></div>';
+  const step1 = () => '<div class="sheet"><h3>Pilih ' + (v === 'sort' ? 'hasil sortir' : v === 'pre' ? 'hasil / output' : v === 'fgout' ? 'produk / lot' : 'bahan') + '</h3><input id="sq" placeholder="Cari…" autocomplete="off"><div class="list" id="sl" style="margin-top:8px">' + rows('') + '</div><button class="btn ghost" style="margin-top:12px" data-m="x">Batal</button></div>';
   const rows = q => (withP && lots.length ? lots.filter(l => !q || (l.lot + ' ' + l.item).toLowerCase().includes(q)).map(l => '<button data-m="pick" data-v="' + esc(l.item) + '" data-l="' + esc(l.lot) + '"><span><b>Lot ' + esc(l.lot) + '</b> · ' + esc(l.item) + (l.kat === KAT_T ? ' · <b style="color:#7c3aed">TOLLING</b>' : '') + (first[l.item + '|' + l.kat] === l.lot && v === 'fgout' ? ' <b style="color:#15803d">· TERLAMA (FIFO)</b>' : '') + '</span><small>' + fmt(l.kg - l.out) + ' kg · ' + fmt(l.pcs - l.outp) + ' pcs' + (lotAge(l) != null ? ' · ' + lotAge(l) + ' hr' : '') + '</small></button>').join('') : '') +
     list.filter(x => !q || itemLbl(x.n).toLowerCase().includes(q)).map(x => '<button data-m="pick" data-v="' + esc(x.n) + '"' + (x.s.kg < 0 ? ' class="neg"' : '') + '><span>' + esc(itemLbl(x.n)) + (withP ? ' <small>(tanpa lot)</small>' : '') + '</span><small>' + (x.s.tracked ? 'stok ' + fmt(x.s.kg) + ' kg' : '') + '</small></button>').join('');
   const step2 = (n, lot) => { const s = invOf(n, loc), l = lot ? lots.find(z => z.lot === lot) : null;
     return '<div class="sheet"><h3>' + esc(itemLbl(n)) + (lot ? ' · Lot ' + esc(lot) : '') + '</h3><div class="mut sm">' + (l ? 'Sisa lot ' + fmt(l.kg - l.out) + ' kg · ' + fmt(l.pcs - l.outp) + ' pcs' : s.tracked ? 'Stok ' + LOCS[loc] + ' ' + fmt(s.kg) + ' kg' : '') + '</div>' +
-      fld(v === 'in' ? 'Berat timbang (kg)' : 'Berat (kg)', '<input id="skg" type="number" inputmode="decimal" placeholder="0">') +
+      fld(v === 'in' ? 'Berat timbang (kg)' : 'Berat (kg)', '<input id="skg" type="number" inputmode="decimal" placeholder="0">') + (v === 'out' ? sclBox('skg') : '') +
       (withSJ ? fld('Berat di surat jalan (kg, opsional)', '<input id="ssj" type="number" inputmode="decimal">') : '') + (withP ? fld('Jumlah pcs', '<input id="spc" type="number" inputmode="numeric">') : '') +
       '<div class="two" style="margin-top:16px"><button class="btn ghost" data-m="x">Batal</button><button class="btn" data-m="ok" data-v="' + esc(n) + '" data-l="' + esc(lot || '') + '">Tambahkan</button></div></div>'; };
   o.innerHTML = step1(); document.body.appendChild(o);
@@ -486,9 +631,9 @@ function itemSheet() {
   o.addEventListener('click', e => {
     const b = e.target.closest('[data-m]'); if (!b && e.target !== o) return; const m = b ? b.dataset.m : 'x';
     if (m === 'x') return o.remove();
-    if (m === 'pick') { o.innerHTML = step2(b.dataset.v, b.dataset.l); setTimeout(() => o.querySelector('#skg').focus(), 50); return; }
+    if (m === 'pick') { delete SCL.got.skg; o.innerHTML = step2(b.dataset.v, b.dataset.l); setTimeout(() => o.querySelector('#skg').focus(), 50); return; }
     if (m === 'ok') { const kg = +o.querySelector('#skg').value; if (!(kg > 0)) return toast('Isi berat lebih dari 0.');
-      G.items.push({item:b.dataset.v, lot:b.dataset.l || '', kg, sj:withSJ ? +o.querySelector('#ssj').value || 0 : 0, pcs:withP ? +o.querySelector('#spc').value || 0 : 0}); o.remove(); render(); }
+      G.items.push({item:b.dataset.v, lot:b.dataset.l || '', kg, scl:v === 'out' && sclFrom('skg') ? 1 : 0, sj:withSJ ? +o.querySelector('#ssj').value || 0 : 0, pcs:withP ? +o.querySelector('#spc').value || 0 : 0}); o.remove(); render(); }
   });
   setTimeout(() => { const q = o.querySelector('#sq'); if (q && list.length > 8) q.focus(); }, 50);
 }
@@ -496,6 +641,11 @@ function confirmSheet(title, lines) {
   return new Promise(ok => { const o = document.createElement('div'); o.className = 'ov';
     o.innerHTML = '<div class="sheet"><h3>' + esc(title) + '</h3>' + lines.map(l => '<div class="hist" style="padding:8px 0">' + l + '</div>').join('') + '<div class="two" style="margin-top:14px"><button class="btn ghost" data-m="no">Periksa lagi</button><button class="btn" data-m="yes">Ya, simpan</button></div></div>';
     document.body.appendChild(o); o.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b && e.target !== o) return; o.remove(); ok(!!b && b.dataset.m === 'yes'); }); });
+}
+function pickShift(auto) {   // '' = otomatis, '1'/'2' = manual, null = batal
+  return new Promise(ok => { const o = document.createElement('div'), cur = G.shiftM || ''; o.className = 'ov';
+    o.innerHTML = '<div class="sheet"><h3>Pilih shift</h3><div class="mut sm">Otomatis dari jam sekarang: Shift ' + auto + '. Semua input berikutnya tercatat di shift yang dipilih.</div><div class="list" style="margin-top:10px">' + [['', 'Otomatis (Shift ' + auto + ')'], ['1', 'Shift 1'], ['2', 'Shift 2']].map(([k, n]) => '<button data-m="pick" data-v="' + k + '"' + (k === cur ? ' style="border-color:var(--ac);font-weight:800"' : '') + '><span>' + n + (k === cur ? ' ✓' : '') + '</span></button>').join('') + '</div><button class="btn ghost" style="margin-top:12px" data-m="x">Batal</button></div>';
+    document.body.appendChild(o); o.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b && e.target !== o) return; o.remove(); ok(b && b.dataset.m === 'pick' ? b.dataset.v : null); }); });
 }
 function askText(title, ph) {
   return new Promise(ok => { const o = document.createElement('div'); o.className = 'ov';
@@ -506,6 +656,7 @@ function askText(title, ph) {
 
 /* ---------- aksi ---------- */
 async function act(a, v, el) {
+  if (a === 'shift') { const auto = shiftAuto().shift, r = await pickShift(auto); if (r == null) return; G.shiftM = r || null; if (G.v === 'sort') G.f.sh = shiftNow().shift; toast(r ? 'Shift ' + r + ' dipilih manual' : 'Shift otomatis (Shift ' + auto + ')'); return render(); }
   if (a === 'bag') { G.bag = v; G.nama = ''; return render(); }
   if (a === 'nama') { G.nama = v; render(); setTimeout(() => $('pin') && $('pin').focus(), 50); return; }
   if (a === 'login') {
@@ -515,7 +666,7 @@ async function act(a, v, el) {
     S = {bag:G.bag, nama:G.nama, ts:Date.now()}; try { localStorage.setItem('gdSes', JSON.stringify(S)); } catch (e) {}
     return go('home');
   }
-  if (a === 'logout') { if (!confirm('Keluar dari aplikasi?')) return; S = null; try { localStorage.removeItem('gdSes'); } catch (e) {} G.bag = BAGS.length === 1 ? BAGS[0] : ''; G.nama = ''; return render(); }
+  if (a === 'logout') { if (!confirm('Keluar dari aplikasi?')) return; S = null; G.shiftM = null; try { localStorage.removeItem('gdSes'); } catch (e) {} G.bag = BAGS.length === 1 ? BAGS[0] : ''; G.nama = ''; return render(); }
   if (a === 'home') return go('home');
   if (a === 'go') return go(v);
   if (a === 'itadd') return itemSheet();
@@ -531,12 +682,14 @@ async function act(a, v, el) {
   const f = G.f, tgl = f.tgl || wibDate(), loc = BAG[S.bag].loc;
   const lines = () => G.items.map((x, i) => '<div style="flex:1">' + (i + 1) + '. <b>' + esc(x.item) + '</b>' + (x.lot ? ' · Lot ' + esc(x.lot) : '') + '</div><b>' + fmt(x.kg) + ' kg</b>');
   const over = () => { const t = {}; G.items.forEach(x => t[x.item] = (t[x.item] || 0) + x.kg); return Object.entries(t).filter(([n, kg]) => { const s = invOf(n, loc); return s.tracked && kg > s.kg; }).map(([n, kg]) => n + ' ' + fmt(kg) + ' kg (stok ' + fmt(invOf(n, loc).kg) + ')'); };
-  const run = async (fn, title, sub, back) => { G.busy = true; render(); try { await fn(); G.done = {t:title, s:sub, v:back}; } catch (e) { toast('Gagal menyimpan: ' + (e.message || e.code || e)); } G.busy = false; render(); };
+  const run = async (fn, title, sub, back) => { G.busy = true; render(); const st0 = stoks;
+    try { BQ = []; await fn(); const q = BQ; BQ = null; if (q.length) await col.batch(q); G.done = {t:title, s:sub, v:back}; }
+    catch (e) { BQ = null; stoks = st0; toast('Gagal menyimpan: ' + (e.message || e.code || e)); } G.busy = false; render(); };
   if (a === 'savein') {
     if (!f.pih) return toast('Pilih asal barang.'); if (!G.items.length) return toast('Tambahkan minimal 1 bahan.');
     if (!await confirmSheet('Simpan penerimaan dari ' + f.pih + '?', lines())) return;
     const j = mitraJ(f.pih);
-    return run(async () => { let first = ''; for (const x of G.items) { const id = await save('MASUK', x.item, x.kg, tgl, {loc:'PPIC', src:SRC_BY_JENIS[j] || 'BELI', pihak:f.pih, sj:f.sj || '', ...(x.sj ? {kgSJ:x.sj} : {}), ...(first ? {fotoRef:first} : {})}, 0, first ? '' : G.foto); if (!first) first = id; }
+    return run(async () => { let first = ''; for (const x of G.items) { const id = await save('MASUK', x.item, x.kg, tgl, {loc:'PPIC', src:SRC_BY_JENIS[j] || 'BELI', pihak:f.pih, sj:f.sj || '', ...(f.po ? {po:f.po.trim()} : {}), ...(x.sj ? {kgSJ:x.sj} : {}), ...(first ? {fotoRef:first} : {})}, 0, first ? '' : G.foto); if (!first) first = id; }
       await writeLog('STOK MASUK · PPIC (HP)', G.items.map(x => x.item + ' +' + fmt(x.kg) + ' kg').join(', ') + ' · ' + f.pih + (f.sj ? ' · SJ ' + f.sj : '')); },
       'Penerimaan tersimpan', G.items.length + ' bahan · ' + fmt(G.items.reduce((s, x) => s + x.kg, 0)) + ' kg dari ' + f.pih, 'inq');
   }
@@ -548,11 +701,35 @@ async function act(a, v, el) {
     const j = mitraJ(f.pih), sjNo = f.pih === '__PROD' ? (f.sj || '') : (f.sj || sjNext(tgl)), kOut = f.kat === KAT_T ? {kat:KAT_T} : {};
     if (kOut.kat) { const T2 = {}; G.items.forEach(x => T2[x.item] = (T2[x.item] || 0) + x.kg); const ovT = Object.entries(T2).filter(([n, kg]) => kg > ppicTol(n) + 0.0001);
       if (ovT.length && !await confirmSheet('Melebihi stok Tolling', ovT.map(([n, kg]) => '<div style="flex:1">' + esc(n) + '<br><small class="mut">stok Tolling ' + fmt(ppicTol(n)) + ' kg</small></div><b>' + fmt(kg) + ' kg</b>'))) return; }
-    return run(async () => { let first = ''; for (const x of G.items) { const base = {sj:sjNo, truk:f.truk || '', rit:f.rit || '', ...kOut, ...(first ? {fotoRef:first} : G.foto2 ? {fotoM:G.foto2, thM:G.th2} : {})};
+    return run(async () => { let first = ''; for (const x of G.items) { const base = {sj:sjNo, truk:f.truk || '', rit:f.rit || '', ...kOut, ...(isTolMat(x.item) ? {kat:KAT_T} : {}), ...(x.scl ? {scl:1} : {}), ...(first ? {fotoRef:first} : G.foto2 ? {fotoM:G.foto2, thM:G.th2} : {})};
         const id = f.pih === '__PROD' ? await save('TRF', x.item, x.kg, tgl, {from:'PPIC', to:'PROD', st:'KIRIM', ...base}, 0, first ? '' : G.foto)
           : await save('KELUAR', x.item, x.kg, tgl, {loc:'PPIC', src:j === 'PT' ? 'PT' : 'JUAL', pihak:f.pih, po:autoPo(f.pih, x.item), ...base}, 0, first ? '' : G.foto); if (!first) first = id; }
       await writeLog('STOK KIRIM · PPIC (HP)', G.items.map(x => x.item + ' ' + fmt(x.kg) + ' kg').join(', ') + ' → ' + (f.pih === '__PROD' ? 'Produksi' : f.pih)); },
       'Pengiriman tersimpan', G.items.length + ' material · ' + fmt(G.items.reduce((s, x) => s + x.kg, 0)) + ' kg → ' + (f.pih === '__PROD' ? 'Produksi (menunggu diterima)' : f.pih), 'out');
+  }
+  if (a === 'savepre') {
+    const kgI = +f.kgi || 0, tot = G.items.reduce((s2, x) => s2 + x.kg, 0), loss = kgI - tot;
+    if (!f.mesin) return toast('Pilih mesin.'); if (!f.inb) return toast('Pilih material input.'); if (!(kgI > 0)) return toast('Isi berat input.'); if (!G.items.length) return toast('Tambahkan minimal 1 hasil / output.');
+    const st = invOf(f.inb, 'PPIC');
+    if (!await confirmSheet('Simpan pre proses ' + f.mesin + '?', ['<div style="flex:1">Input <b>' + esc(itemLbl(f.inb)) + '</b></div><b>−' + fmt(kgI) + ' kg</b>', ...lines(), '<div style="flex:1">Loss</div><b' + (loss < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmt(loss) + ' kg (' + (loss / kgI * 100).toFixed(2).replace('.', ',') + '%)</b>',
+      ...(loss < 0 ? ['<div style="color:var(--bad)">⚠ Output lebih besar dari input</div>'] : []), ...(st.tracked && kgI > st.kg + 0.0001 ? ['<div style="color:var(--bad)">⚠ Input melebihi stok PPIC (' + fmt(st.kg) + ' kg)</div>'] : [])])) return;
+    return run(async () => { const grp = 'pre-' + Date.now().toString(36), base = {loc:'PPIC', src:'PREPROSES', grp, mesin:f.mesin};
+      const first = await save('KELUAR', f.inb, kgI, tgl, base, 0, G.foto);
+      for (const x of G.items) await save('MASUK', x.item, x.kg, tgl, {...base, fotoRef:first}, 0, '');
+      await writeLog('PRE PROSES (HP)', f.mesin + ' · ' + f.inb + ' ' + fmt(kgI) + ' kg → ' + G.items.map(x => x.item + ' ' + fmt(x.kg)).join(', ') + ' · loss ' + fmt(loss) + ' kg'); },
+      'Pre proses tersimpan', f.mesin + ' · ' + fmt(kgI) + ' kg → ' + fmt(tot) + ' kg · loss ' + fmt(loss) + ' kg', 'pre');
+  }
+  if (a === 'savecool') {
+    const c = coolCalc();
+    if (!f.cbh) return toast('Pilih material.'); if (!(c.b > 0)) return toast('Isi berat before.'); if (!(c.a > 0)) return toast('Isi berat after.'); if (f.co === undefined || f.co === '') return toast('Isi oil (kg), isi 0 kalau tidak ada.');
+    if (c.l < -0.0001) return toast('After + oil lebih besar dari before. Cek lagi.');
+    if (!await confirmSheet('Simpan coolant check?', ['<div style="flex:1"><b>' + esc(itemLbl(f.cbh)) + '</b>' + (f.po ? '<br><small class="mut">PO ' + esc(f.po) + '</small>' : '') + '</div>', '<div style="flex:1">Before</div><b>' + fmt(c.b) + ' kg</b>', '<div style="flex:1">After</div><b>' + fmt(c.a) + ' kg</b>', '<div style="flex:1">Oil</div><b>' + fmt(c.o) + ' kg</b>', '<div style="flex:1">Lost</div><b>' + fmt(c.l) + ' kg</b>'])) return;
+    const sh = shiftNow(), ts = Date.now(), id = 'cool-' + ts + '-' + Math.random().toString(36).slice(2, 6);
+    const doc = {kind:'rpt', jenis:'COOL', kg:c.b, ket:f.ket || '', ts, tgl:wibDate(), shift:sh.shift, crew:['Gudang · ' + S.nama],
+      dr:{tglD:f.tgld || '', po:(f.po || '').trim(), bahan:f.cbh, before:c.b, after:c.a, oil:c.o, lost:Math.round(c.l * 1000) / 1000, ...(G.th ? {th:G.th} : {})}, ...(G.foto ? {foto:G.foto} : {})};
+    return run(async () => { if (BQ) BQ.push({id, data:doc}); else await col.doc(id).set(doc); rptDocs = rptDocs.filter(r => r.id !== id).concat({id, ...doc});
+      await writeLog('COOLANT CHECK (HP)', f.cbh + (doc.dr.po ? ' · PO ' + doc.dr.po : '') + ' · before ' + fmt(c.b) + ' · after ' + fmt(c.a) + ' · oil ' + fmt(c.o) + ' · lost ' + fmt(c.l) + ' kg'); },
+      'Coolant check tersimpan', itemLbl(f.cbh) + ' · oil ' + fmt(c.o) + ' kg · lost ' + fmt(c.l) + ' kg', 'cool');
   }
   if (a === 'savesort') {
     if (!f.src && !f.asal) return toast('Isi supplier / sumber atau bahan asal.'); if (!G.items.length) return toast('Tambahkan minimal 1 hasil sortir.');
@@ -587,8 +764,8 @@ async function act(a, v, el) {
     if (!await confirmSheet('Simpan timbang mobil isi?', ['<div style="flex:1">' + esc(f.pih) + '<br><small class="mut">' + esc(f.truk || 'Tanpa no. polisi') + (f.sj ? ' · SJ ' + esc(f.sj) : '') + '</small></div><b>' + fmt(isi) + ' kg</b>'])) return;
     const sh = shiftNow(), ts = Date.now(), id = 'tmb-' + ts + '-' + Math.random().toString(36).slice(2, 6);
     const doc = {kind:'rpt', jenis:'TMB', kg:0, ket:f.ket || '', ts, tgl:tgl, shift:sh.shift, crew:['Gudang · ' + S.nama],
-      dr:{st:'ISI', pihak:f.pih, src:SRC_BY_JENIS[mitraJ(f.pih)] || 'BELI', sj:f.sj || '', truk:(f.truk || '').trim().toUpperCase(), sopir:f.sopir || '', isi, tsI:ts, byI:S.nama, ...(G.th ? {th:G.th} : {}), dpb:[]}, ...(G.foto ? {foto:G.foto} : {})};
-    return run(async () => { await col.doc(id).set(doc); rptDocs = rptDocs.filter(r => r.id !== id).concat({id, ...doc}); G.tid = id;
+      dr:{st:'ISI', pihak:f.pih, src:SRC_BY_JENIS[mitraJ(f.pih)] || 'BELI', sj:f.sj || '', ...(f.po ? {po:f.po.trim()} : {}), truk:(f.truk || '').trim().toUpperCase(), sopir:f.sopir || '', isi, tsI:ts, byI:S.nama, ...(G.th ? {th:G.th} : {}), dpb:[]}, ...(G.foto ? {foto:G.foto} : {})};
+    return run(async () => { if (BQ) BQ.push({id, data:doc}); else await col.doc(id).set(doc); rptDocs = rptDocs.filter(r => r.id !== id).concat({id, ...doc}); G.tid = id;
       await writeLog('TIMBANG MOBIL ISI · PPIC (HP)', (doc.dr.truk || '-') + ' · ' + f.pih + ' · ' + fmt(isi) + ' kg' + (f.sj ? ' · SJ ' + f.sj : '')); },
       'Mobil isi tersimpan', (doc.dr.truk || 'Mobil') + ' · ' + fmt(isi) + ' kg. Setelah dibongkar, buka mobil ini di Incoming untuk timbang kosong.', 'tmbnew');
   }
@@ -614,7 +791,7 @@ async function act(a, v, el) {
       try {
         const L = c.dp.map(p => ({...p})), ket0 = G.f.ket; G.f.ket = d.ket || '';
         for (let k = 0; k < L.length; k++) { const p = L[k]; if (p.sid) continue;   // DPB yang sudah masuk stok (simpan sebelumnya terputus) tidak dobel
-          p.sid = await save('MASUK', p.bahan, bagSum(p), d.tgl, {loc:'PPIC', src:x.src || 'BELI', pihak:x.pihak, sj:x.sj || '', truk:x.truk || '', sopir:x.sopir || '', dpb:p.no, bag:(p.bags || []).length, tmb:d.id, ...(+p.sj ? {kgSJ:+p.sj} : {})}, 0, '');
+          p.sid = await save('MASUK', p.bahan, bagSum(p), d.tgl, {loc:'PPIC', src:x.src || 'BELI', pihak:x.pihak, sj:x.sj || '', ...(x.po ? {po:x.po} : {}), truk:x.truk || '', sopir:x.sopir || '', dpb:p.no, bag:(p.bags || []).length, tmb:d.id, ...(+p.sj ? {kgSJ:+p.sj} : {})}, 0, '');
           await tmbPut(d, {dpb:L}); }
         G.f.ket = ket0;
         await tmbPut(d, {st:'SELESAI', dpb:L, tsS:Date.now(), tglS:wibDate(), byS:S.nama, netto:c.net, bagKg:c.bag, sjKg:c.sj}, {kg:c.bag});
@@ -642,10 +819,11 @@ async function act(a, v, el) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.closest('.ov')) return; e.preventDefault(); act(b.dataset.a, b.dataset.v || '', b); });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.f; if (k) G.f[k] = e.target.value;
+  if (G.v === 'cool' && ['cb', 'ca', 'co'].includes(k) && $('coolcalc')) $('coolcalc').innerHTML = coolCalcH();
   const rk = e.target.dataset && e.target.dataset.rk; if (rk) { G.rk[rk] = e.target.value; const d = stoks.find(z => z.id === rk), el = $('sl-' + rk); if (d && el) el.innerHTML = selTxt(+d.kg, e.target.value === '' ? '' : +e.target.value); }
   if (e.target.dataset && e.target.dataset.rp) G.rp[e.target.dataset.rp] = e.target.value; if (e.target.id === 'q') { G.q = e.target.value; const p = e.target.selectionStart; render(); const q = $('q'); q.focus(); try { q.setSelectionRange(p, p); } catch (er) {} } });
 document.addEventListener('change', async e => {
-  const k = e.target.dataset && e.target.dataset.f; if (k) { G.f[k] = e.target.value; if (k === 'pih' && G.v === 'fgout') { G.f.po = ''; render(); } }
+  const k = e.target.dataset && e.target.dataset.f; if (k) { G.f[k] = e.target.value; if (k === 'pih' && G.v === 'fgout') { G.f.po = ''; render(); } if (G.v === 'pre' && (k === 'inb' || k === 'kgi')) render(); }
   if (e.target.id === 'foto2' && e.target.files[0]) { toast('Memproses foto…'); try { G.foto2 = await compressImage(e.target.files[0], 1280, 45000); G.th2 = await compressImage(e.target.files[0], 260, 14000); } catch (er) { toast('Foto gagal dibaca.'); } render(); }
   if (e.target.id === 'foto' && e.target.files[0]) { toast('Memproses foto…'); try { G.foto = await compressImage(e.target.files[0], 1280, 45000); G.th = await compressImage(e.target.files[0], 260, 14000); } catch (er) { toast('Foto gagal dibaca.'); } render(); }
   const rf = e.target.dataset && e.target.dataset.rf; if (rf && e.target.files[0]) { toast('Memproses foto…'); try { G.rf[rf] = {foto:await compressImage(e.target.files[0], 1280, 45000), th:await compressImage(e.target.files[0], 260, 14000)}; } catch (er) { toast('Foto gagal dibaca.'); } render(); }
